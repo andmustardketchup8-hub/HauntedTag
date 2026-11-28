@@ -51,9 +51,23 @@ jobs:
       - name: Use Godot 4.6 built-in Android OpenXR loader
         run: echo "Godot 4.6 bundles the Khronos Android OpenXR loader; no vendor GDExtension is needed for this prototype."
 
-      - name: Generate Android build template
+      - name: Install Android Gradle build template
         run: |
-          godot --headless --path . --editor --install-android-build-template --quit
+          ANDROID_SOURCE_ZIP="$HOME/.local/share/godot/export_templates/4.6.2.stable/android_source.zip"
+          if [ ! -s "$ANDROID_SOURCE_ZIP" ]; then
+            echo "Godot Android source template was not found: $ANDROID_SOURCE_ZIP"
+            exit 1
+          fi
+          mkdir -p android/build
+          unzip -oq "$ANDROID_SOURCE_ZIP" -d android/build
+          if [ ! -f android/build/build.gradle ] && [ ! -f android/build/settings.gradle ] && [ ! -f android/build/app/build.gradle ]; then
+            echo "Unexpected Android template archive layout:"
+            unzip -l "$ANDROID_SOURCE_ZIP" | head -50
+            find android/build -maxdepth 4 -type f | head -50
+            exit 1
+          fi
+          echo "Installed Android Gradle template files:"
+          find android/build -maxdepth 3 -type f | head -40
 
       - name: Validate project and build Quest APK
         run: |
