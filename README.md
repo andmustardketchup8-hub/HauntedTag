@@ -1,28 +1,37 @@
-# HAUNTED TAG — Quest 3 prototype scaffold
+# HAUNTED TAG — Quest 3 VR
 
-This repository is the source-code starting point for a small, single-player horror VR prototype.
+A small, single-player VR chase prototype targeting Meta Quest 3.
 
-## Planned prototype
-- Meta Quest 3 / Android target
-- Gorilla Tag-style arm-swing movement using the official [Another-Axiom/GorillaLocomotion](https://github.com/Another-Axiom/GorillaLocomotion) source
-- Two simple spherical hand visuals
-- One non-graphic monster that follows the player
-- A small dark forest level
+## Included
+- OpenXR Android export preset for 64-bit Quest devices.
+- Two tracked spherical hand visuals.
+- Arm-push movement: moving a hand while it is touching the world pushes the player in the opposite direction.
+- A dark forest clearing with a few raised platforms.
+- One stylized, non-graphic monster that chases the player.
+- Automatic GitHub Actions APK build workflow.
 
-## Important status
-**This is not an APK and is not yet a complete Unity project.** These scripts are starter components only. A Unity project, XR/OpenXR rig, scene, NavMesh, imported GorillaLocomotion package, Android build settings, and a compatible build environment are still required before an installable Quest APK can be produced.
+## Cloud APK build
+The project is configured for Godot 4.6.2 and the Godot OpenXR Vendors Meta plugin.
 
-## Setup outline (Unity editor required)
-1. Create a Unity 3D project with Android Build Support and Meta Quest/OpenXR support.
-2. Import the official `GorillaLocomotion.unitypackage` from the linked Another-Axiom repository. Keep its MIT license and attribution.
-3. Build the player rig as described in the GorillaLocomotion README. Assign the XR controller transforms to `Player.leftHandTransform` and `Player.rightHandTransform`, and assign the hand follower transforms.
-4. Add `BallHandVisual` to an object in the scene. It reads the follower transforms from `GorillaLocomotion.Player.Instance` and creates two visible sphere hands.
-5. Create a walkable forest floor and obstacles. Bake a NavMesh for the walkable area.
-6. Add a monster object with a `NavMeshAgent` and `MonsterChase`; assign the player rig root as its target.
-7. Test in-headset, then build Android (APK) from Unity.
+1. Open the **Actions** tab in this repository.
+2. Select **Build HAUNTED TAG Quest APK**.
+3. Press **Run workflow** and choose the `main` branch.
+4. When the run succeeds, open that run and download the artifact named **HAUNTED_TAG_Quest3_APK**.
+5. The APK is inside the downloaded artifact ZIP.
 
-## Scripts
-- `Assets/HauntedTag/Scripts/BallHandVisual.cs`: creates and positions the two ball-hand visuals.
-- `Assets/HauntedTag/Scripts/MonsterChase.cs`: makes one NavMesh monster follow the assigned player target.
+This repository uses GitHub Actions so the build runs on a hosted runner; a personal computer is not needed. A workflow started through the GitHub website is required for the first build because automated commits made by GitHub's app do not start another workflow run.
 
-No APK has been built or tested yet.
+## Important notes
+- This is a prototype and has not yet been tested inside a Quest headset.
+- The movement is a custom Gorilla Tag-style arm-push implementation in Godot; it is not the Unity Another-Axiom package.
+- The monster and map are generated from scripts with simple procedural shapes.
+- This APK is a debug/test build intended for personal Quest testing, not a store release.
+
+## Project files
+- `project.godot` — Godot and OpenXR settings.
+- `scenes/main.tscn` — main scene.
+- `scripts/game.gd` — lighting, forest, spawning, and respawn.
+- `scripts/player_rig.gd` — XR rig, ball hands, and arm-push locomotion.
+- `scripts/monster.gd` — single monster chase behavior.
+- `export_presets.cfg` — Quest 3 Android export settings.
+- `.github/workflows/build-quest-apk.yml` — hosted APK build.
