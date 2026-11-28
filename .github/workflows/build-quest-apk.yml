@@ -48,21 +48,8 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Add Godot OpenXR vendors plugin
-        run: |
-          mkdir -p addons
-          curl -fL "https://github.com/GodotVR/godot_openxr_vendors/releases/download/5.2.0-stable/godotopenxrvendorsaddon.zip" -o /tmp/openxr-vendors.zip
-          unzip -q /tmp/openxr-vendors.zip -d /tmp/openxr-vendors
-          find /tmp/openxr-vendors -maxdepth 4 -type d -name godotopenxrvendors -print -quit
-          extension_file="$(find /tmp/openxr-vendors -type f -name plugin.gdextension -print -quit)"
-          if [ -z "$extension_file" ]; then
-            echo "Could not find plugin.gdextension in the Godot OpenXR vendors release archive."
-            find /tmp/openxr-vendors -maxdepth 5 -type f | head -60
-            exit 1
-          fi
-          plugin_dir="$(dirname "$extension_file")"
-          mkdir -p addons
-          cp -R "$plugin_dir" addons/godotopenxrvendors
+      - name: Use Godot 4.6 built-in Android OpenXR loader
+        run: echo "Godot 4.6 bundles the Khronos Android OpenXR loader; no vendor GDExtension is needed for this prototype."
 
       - name: Generate Android build template
         run: |
