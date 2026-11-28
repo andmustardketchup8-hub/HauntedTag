@@ -67,7 +67,7 @@ jobs:
           mkdir -p android/build
           unzip -oq "$ANDROID_SOURCE_ZIP" -d android/build
           # Match Godot 4.6.2's installer metadata so the exporter's version check passes.
-          printf '4.6.2.stable\\n' > android/.build_version
+          echo '4.6.2.stable' > android/.build_version
           touch android/build/.gdignore
           if [ ! -f android/build/build.gradle ] && [ ! -f android/build/settings.gradle ] && [ ! -f android/build/app/build.gradle ]; then
             echo "Unexpected Android template archive layout:"
