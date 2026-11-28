@@ -30,6 +30,15 @@ jobs:
           sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           yes | sdkmanager --licenses
 
+      - name: Prepare debug APK signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
@@ -43,12 +52,13 @@ jobs:
           curl -fL "https://github.com/GodotVR/godot_openxr_vendors/releases/download/5.2.0-stable/godotopenxrvendorsaddon.zip" -o /tmp/openxr-vendors.zip
           unzip -q /tmp/openxr-vendors.zip -d /tmp/openxr-vendors
           find /tmp/openxr-vendors -maxdepth 4 -type d -name godotopenxrvendors -print -quit
-          plugin_dir="$(find /tmp/openxr-vendors -maxdepth 4 -type d -name godotopenxrvendors -print -quit)"
-          if [ -z "$plugin_dir" ]; then
-            echo "Could not find the Godot OpenXR vendors addon in the release archive."
-            find /tmp/openxr-vendors -maxdepth 3 -type f | head -40
+          plugin_cfg="$(find /tmp/openxr-vendors -type f -name plugin.cfg -print -quit)"
+          if [ -z "$plugin_cfg" ]; then
+            echo "Could not find plugin.cfg in the Godot OpenXR vendors release archive."
+            find /tmp/openxr-vendors -maxdepth 4 -type f | head -40
             exit 1
           fi
+          plugin_dir="$(dirname "$plugin_cfg")"
           cp -R "$plugin_dir" addons/godotopenxrvendors
 
       - name: Generate Android build template
@@ -56,9 +66,6 @@ jobs:
           godot --headless --path . --editor --install-android-build-template --quit
 
       - name: Validate project and build Quest APK
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
         run: |
           mkdir -p build
           godot --headless --path . --editor --quit
