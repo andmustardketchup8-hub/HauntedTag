@@ -66,6 +66,9 @@ jobs:
           fi
           mkdir -p android/build
           unzip -oq "$ANDROID_SOURCE_ZIP" -d android/build
+          # Match Godot 4.6.2's installer metadata so the exporter's version check passes.
+          printf '4.6.2.stable\\n' > android/.build_version
+          touch android/build/.gdignore
           if [ ! -f android/build/build.gradle ] && [ ! -f android/build/settings.gradle ] && [ ! -f android/build/app/build.gradle ]; then
             echo "Unexpected Android template archive layout:"
             unzip -l "$ANDROID_SOURCE_ZIP" | head -50
@@ -74,6 +77,7 @@ jobs:
           fi
           echo "Installed Android Gradle template files:"
           find android/build -maxdepth 3 -type f | head -40
+          echo "Template version: $(cat android/.build_version)"
 
       - name: Validate project and build Quest APK
         run: |
