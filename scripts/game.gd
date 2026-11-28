@@ -33,7 +33,12 @@ func _process(delta: float) -> void:
 
 func _start_openxr() -> void:
 	var xr_interface := XRServer.find_interface("OpenXR")
-	if xr_interface != null and xr_interface.initialize():
+	if xr_interface == null:
+		push_warning("OpenXR interface is unavailable. This build is intended for a Quest headset.")
+		return
+	if not xr_interface.is_initialized():
+		xr_interface.initialize()
+	if xr_interface.is_initialized():
 		get_viewport().use_xr = true
 		print("HAUNTED TAG: OpenXR started.")
 	else:
