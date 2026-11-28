@@ -71,9 +71,12 @@ jobs:
 
       - name: Validate project and build Quest APK
         run: |
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           mkdir -p build
-          godot --headless --path . --editor --quit
-          godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk
+          godot --headless --path . --editor --quit --verbose
+          godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk --verbose
           test -s build/HAUNTED_TAG_Quest3.apk
 
       - name: Upload Quest APK
