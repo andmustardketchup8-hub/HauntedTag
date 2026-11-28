@@ -44,6 +44,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_center_body_under_head()
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	elif velocity.y < 0.0:
@@ -58,6 +59,7 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	var controller := XRController3D.new()
 	controller.name = hand_name
 	controller.tracker = tracker_name
+	controller.pose = &"default_pose"
 	controller.position = Vector3(-0.24 if tracker_name == &"left_hand" else 0.24, 1.15, -0.35)
 	xr_origin.add_child(controller)
 
@@ -113,3 +115,13 @@ func _apply_hand_push(controller: XRController3D, contact_area: Area3D, is_left:
 	else:
 		previous_right = current_position
 		right_has_previous = true
+
+
+func _center_body_under_head() -> void:
+	if head == null or xr_origin == null:
+		return
+	var head_local := xr_origin.to_local(head.global_position)
+	var horizontal_offset := Vector3(head_local.x, 0.0, head_local.z)
+	if horizontal_offset.length() > 0.0001:
+		global_position += global_basis * horizontal_offset
+		xr_origin.position -= horizontal_offset
