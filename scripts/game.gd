@@ -230,100 +230,30 @@ func _spawn_player() -> void:
 func _on_remote_player_joined(player_id: String, player_name: String) -> void:
 	if remote_players.has(player_id):
 		return
+	# Match the simple local avatar: a round head and two ball hands only.
 	var avatar := Node3D.new()
 	avatar.name = "Remote_" + player_id
-	var body_mat := _material(Color(0.075, 0.19, 0.27))
-	var light_mat := _material(Color(0.20, 0.46, 0.56))
-	var face_mat := _material(Color(0.78, 0.80, 0.82))
-	var dark_mat := _material(Color(0.012, 0.015, 0.02))
+	var avatar_material := _material(Color(0.025, 0.12, 0.95))
 
-	var torso := MeshInstance3D.new()
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.29
-	torso_mesh.height = 0.92
-	torso.mesh = torso_mesh
-	torso.material_override = body_mat
-	torso.position.y = 0.92
-	avatar.add_child(torso)
-
-	var chest := MeshInstance3D.new()
-	var chest_mesh := SphereMesh.new()
-	chest_mesh.radius = 0.25
-	chest_mesh.height = 0.68
-	chest.mesh = chest_mesh
-	chest.scale = Vector3(0.86, 1.0, 0.30)
-	chest.position = Vector3(0.0, 0.94, -0.205)
-	chest.material_override = light_mat
-	avatar.add_child(chest)
-
-	var head_mesh := MeshInstance3D.new()
-	var head_sphere := SphereMesh.new()
-	head_sphere.radius = 0.19
-	head_sphere.height = 0.38
-	head_mesh.mesh = head_sphere
-	head_mesh.material_override = body_mat
-	head_mesh.position.y = 1.62
-	avatar.add_child(head_mesh)
-
-	var muzzle := MeshInstance3D.new()
-	var muzzle_mesh := SphereMesh.new()
-	muzzle_mesh.radius = 0.105
-	muzzle_mesh.height = 0.13
-	muzzle.mesh = muzzle_mesh
-	muzzle.scale = Vector3(1.2, 0.8, 0.55)
-	muzzle.position = Vector3(0.0, 1.555, -0.165)
-	muzzle.material_override = face_mat
-	avatar.add_child(muzzle)
+	var head := MeshInstance3D.new()
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.19
+	head_mesh.height = 0.38
+	head.mesh = head_mesh
+	head.material_override = avatar_material
+	head.position.y = 1.62
+	avatar.add_child(head)
 
 	for side in [-1.0, 1.0]:
-		var eyeball := MeshInstance3D.new()
-		var eyeball_mesh := SphereMesh.new()
-		eyeball_mesh.radius = 0.052
-		eyeball_mesh.height = 0.094
-		eyeball.mesh = eyeball_mesh
-		eyeball.scale = Vector3(1.0, 1.0, 0.55)
-		eyeball.position = Vector3(side * 0.078, 1.665, -0.155)
-		eyeball.material_override = face_mat
-		avatar.add_child(eyeball)
-		var pupil := MeshInstance3D.new()
-		var pupil_mesh := SphereMesh.new()
-		pupil_mesh.radius = 0.024
-		pupil_mesh.height = 0.048
-		pupil.mesh = pupil_mesh
-		pupil.scale = Vector3(1.0, 1.0, 0.55)
-		pupil.position = Vector3(side * 0.078, 1.665, -0.207)
-		pupil.material_override = dark_mat
-		avatar.add_child(pupil)
-
-	for side in [-1.0, 1.0]:
-		var arm := MeshInstance3D.new()
-		var arm_mesh := CapsuleMesh.new()
-		arm_mesh.radius = 0.105
-		arm_mesh.height = 0.95
-		arm.mesh = arm_mesh
-		arm.material_override = body_mat
-		arm.position = Vector3(side * 0.43, 0.86, 0.0)
-		arm.rotation.z = side * deg_to_rad(-34.0)
-		avatar.add_child(arm)
-
-		var palm := MeshInstance3D.new()
-		var palm_mesh := SphereMesh.new()
-		palm_mesh.radius = 0.075
-		palm_mesh.height = 0.11
-		palm.mesh = palm_mesh
-		palm.scale = Vector3(1.0, 0.78, 0.48)
-		palm.position = Vector3(side * 0.70, 0.47, -0.04)
-		palm.material_override = body_mat
-		avatar.add_child(palm)
-		for finger_index in range(3):
-			var finger := MeshInstance3D.new()
-			var finger_mesh := CapsuleMesh.new()
-			finger_mesh.radius = 0.022
-			finger_mesh.height = 0.095
-			finger.mesh = finger_mesh
-			finger.position = Vector3(side * (0.70 + (float(finger_index) - 1.0) * 0.045), 0.405, -0.045)
-			finger.material_override = body_mat
-			avatar.add_child(finger)
+		var hand := MeshInstance3D.new()
+		hand.name = "RemoteBallHand"
+		var hand_mesh := SphereMesh.new()
+		hand_mesh.radius = 0.105
+		hand_mesh.height = 0.21
+		hand.mesh = hand_mesh
+		hand.material_override = avatar_material
+		hand.position = Vector3(side * 0.48, 1.05, -0.22)
+		avatar.add_child(hand)
 
 	var label := Label3D.new()
 	label.text = player_name
@@ -334,6 +264,7 @@ func _on_remote_player_joined(player_id: String, player_name: String) -> void:
 	avatar.add_child(label)
 	add_child(avatar)
 	remote_players[player_id] = avatar
+
 
 func _on_remote_player_left(player_id: String) -> void:
 	if remote_players.has(player_id):
