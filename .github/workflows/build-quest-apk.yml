@@ -67,7 +67,15 @@ jobs:
           python3 scripts/patch_meta_manifest.py "$RUNNER_TEMP/hauntedtag_android_template"
           (cd "$RUNNER_TEMP/hauntedtag_android_template" && zip -qr "$RUNNER_TEMP/android_source_patched.zip" .)
           cp "$RUNNER_TEMP/android_source_patched.zip" "$ANDROID_SOURCE_ZIP"
-          echo "Patched the installed Godot 4.6.2 Android template in place."
+          # Godot requires the Gradle project template inside the project as well as in its template cache.
+          rm -rf android/build
+          mkdir -p android/build
+          cp -a "$RUNNER_TEMP/hauntedtag_android_template/." android/build/
+          touch android/build/.gdignore
+          printf '%s\\n' '4.6.2.stable' > android/.build_version
+          echo "Installed patched Godot 4.6.2 Gradle template into android/build."
+          test -f android/build/build.gradle
+          test -f android/build/src/main/AndroidManifest.xml
           unzip -p "$ANDROID_SOURCE_ZIP" src/main/AndroidManifest.xml | grep -E 'focusaware|com.oculus.intent.category.VR|screenOrientation'
 
       - name: Validate project and build Quest APK
