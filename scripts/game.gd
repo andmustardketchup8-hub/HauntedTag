@@ -6,7 +6,7 @@ const DUMMY_SCRIPT = preload("res://scripts/player_dummy.gd")
 
 var player: CharacterBody3D
 var monster: CharacterBody3D
-var npc_player: CharacterBody3D
+var npc_player: Node3D
 var monster_mode := false
 var respawn_point := Vector3(0.0, 0.0, 0.0)
 var monster_start := Vector3(0.0, 0.0, -16.0)
@@ -58,7 +58,6 @@ func _tag_npc_player() -> void:
 		return
 	caught_cooldown = 2.0
 	npc_player.global_position = npc_spawn_position
-	npc_player.velocity = Vector3.ZERO
 	print("HAUNTED TAG: NPC tagged. Respawning player model.")
 
 
@@ -434,10 +433,13 @@ func _poll_npc_head_grab() -> void:
 
 
 func _try_grab_npc_head(controller: XRController3D) -> void:
-	if not is_instance_valid(controller) or not is_instance_valid(npc_player.head_mesh):
+	if not is_instance_valid(controller):
 		return
-	if controller.global_position.distance_to(npc_player.head_mesh.global_position) <= 0.42:
-		npc_player.detach_head()
+	var head := npc_player.get("head_mesh") as MeshInstance3D
+	if not is_instance_valid(head):
+		return
+	if controller.global_position.distance_to(head.global_position) <= 0.42:
+		npc_player.call("detach_head")
 
 
 func _place_player_model() -> void:
