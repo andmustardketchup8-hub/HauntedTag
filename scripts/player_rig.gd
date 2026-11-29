@@ -222,3 +222,23 @@ func _center_body_under_head() -> void:
 	if horizontal_offset.length() > 0.0001:
 		global_position += global_basis * horizontal_offset
 		xr_origin.position -= horizontal_offset
+
+
+
+func set_monster_mode(enabled: bool) -> void:
+	var avatar_color := Color(0.025, 0.12, 0.95) if not enabled else Color(0.045, 0.025, 0.035)
+	var head_material := head_visual.material_override as StandardMaterial3D
+	if head_material != null:
+		head_material.albedo_color = avatar_color
+		head_material.emission_enabled = enabled
+		head_material.emission = Color(0.65, 0.025, 0.015) if enabled else Color.BLACK
+		head_material.emission_energy_multiplier = 0.8
+	for controller in [left_controller, right_controller]:
+		if not is_instance_valid(controller):
+			continue
+		var hand_visual := controller.get_node_or_null("TrackedBallVisual") as MeshInstance3D
+		if hand_visual != null and hand_visual.material_override is StandardMaterial3D:
+			var hand_material := hand_visual.material_override as StandardMaterial3D
+			hand_material.albedo_color = avatar_color
+			hand_material.emission = Color(0.65, 0.025, 0.015) if enabled else Color(0.025, 0.12, 0.95)
+			hand_material.emission_enabled = enabled
