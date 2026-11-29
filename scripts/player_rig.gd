@@ -1,14 +1,16 @@
 extends CharacterBody3D
 
-# Quest/OpenXR tracked-hand locomotion.
-# The XRController3D nodes are direct children of XROrigin3D so OpenXR
-# supplies their real grip-pose transforms (position AND rotation).
+# Standalone Quest OpenXR hand-push locomotion.
+# XRController3D grip poses remain directly driven by OpenXR; the player rig
+# moves around planted hands, rather than animating hands independently.
 const GRAVITY := 9.8
-const HAND_RADIUS := 0.13
-const MAX_HAND_CORRECTION := 0.22
-const MAX_HORIZONTAL_SPEED := 8.0
-const MAX_VERTICAL_SPEED := 6.0
-const PUSH_MOMENTUM := 0.12
+const HAND_RADIUS := 0.14
+const MAX_HAND_STEP := 0.55
+const MAX_PUSH_DISTANCE := 0.24
+const MAX_HORIZONTAL_SPEED := 8.5
+const MAX_VERTICAL_SPEED := 7.0
+const PUSH_VELOCITY_BLEND := 0.32
+const JUMP_PUSH_THRESHOLD := 0.035
 
 var xr_origin: XROrigin3D
 var head: XRCamera3D
@@ -26,8 +28,10 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	floor_max_angle = deg_to_rad(50.0)
-	floor_snap_length = 0.18
+	floor_snap_length = 0.12
 	floor_stop_on_slope = false
+	floor_block_on_wall = true
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 
 	var body_collision := CollisionShape3D.new()
 	var body_shape := CapsuleShape3D.new()
@@ -48,28 +52,26 @@ func _ready() -> void:
 	head.current = true
 	xr_origin.add_child(head)
 
-	# A single reusable query shape is used for solid world collision on both hands.
 	hand_collision_shape = SphereShape3D.new()
 	hand_collision_shape.radius = HAND_RADIUS
-
 	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.10, 0.72, 1.0))
 	right_controller = _create_hand("RightBallHand", &"right_hand", Color(1.0, 0.58, 0.14))
-
-	print("HAUNTED TAG: XR origin is current. Waiting for left_hand/right_hand OpenXR grip poses.")
+	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
 
 
 func _physics_process(delta: float) -> void:
 	_center_body_under_head()
 
-	# Gravity and a little ground friction preserve momentum without endless sliding.
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
 		if velocity.y < 0.0:
 			velocity.y = 0.0
-		velocity.x = move_toward(velocity.x, 0.0, 1.6 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 1.6 * delta)
+		# Ground friction, while still allowing a hand push to launch the player.
+		velocity.x = move_toward(velocity.x, 0.0, 1.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 1.0 * delta)
 
+	# Resolve both hand pushes before the normal capsule movement step.
 	_process_hand_push(left_controller, true, delta)
 	_process_hand_push(right_controller, false, delta)
 
@@ -86,7 +88,7 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	controller.pose = &"grip"
 	controller.show_when_tracked = true
 	controller.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	# IMPORTANT: XRController3D must be a direct child of XROrigin3D.
+	# XRController3D nodes must be direct children of XROrigin3D.
 	xr_origin.add_child(controller)
 	controller.tracking_changed.connect(_on_hand_tracking_changed.bind(hand_name))
 
@@ -96,59 +98,73 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	sphere.radius = HAND_RADIUS
 	sphere.height = HAND_RADIUS * 2.0
 	hand_mesh.mesh = sphere
-	var hand_material := StandardMaterial3D.new()
-	hand_material.albedo_color = hand_color
-	hand_material.metallic = 0.08
-	hand_material.roughness = 0.35
-	hand_material.emission_enabled = true
-	hand_material.emission = hand_color
-	hand_material.emission_energy_multiplier = 0.35
-	hand_mesh.material_override = hand_material
+	var material := StandardMaterial3D.new()
+	material.albedo_color = hand_color
+	material.metallic = 0.08
+	material.roughness = 0.35
+	material.emission_enabled = true
+	material.emission = hand_color
+	material.emission_energy_multiplier = 0.35
+	hand_mesh.material_override = material
 	controller.add_child(hand_mesh)
-
 	return controller
 
 
 func _on_hand_tracking_changed(is_tracking: bool, hand_name: String) -> void:
-	print("HAUNTED TAG: ", hand_name, " OpenXR tracking ", "ACTIVE" if is_tracking else "LOST")
+	print("HAUNTED TAG: ", hand_name, " tracking ", "ACTIVE" if is_tracking else "LOST")
 
 
 func _process_hand_push(controller: XRController3D, is_left: bool, delta: float) -> void:
 	if controller == null or not controller.get_has_tracking_data():
-		if is_left:
-			left_has_previous = false
-		else:
-			right_has_previous = false
+		_set_hand_history(is_left, Vector3.ZERO, false)
 		return
 
-	# XRController3D is updated directly by XRServer. Do not interpolate or
-	# animate this transform: its grip pose is the physical Touch controller.
-	var current_position := controller.global_position
+	# Read the physical OpenXR grip position. No camera-relative fake hand motion.
+	var hand_now := controller.global_position
 	var has_previous := left_has_previous if is_left else right_has_previous
-	var previous_position := previous_left if is_left else previous_right
+	var hand_before := previous_left if is_left else previous_right
 
 	if has_previous:
-		var hand_motion := current_position - previous_position
-		if hand_motion.length() > 0.001 and hand_motion.length() < 0.65:
-			# Only push when the tracked hand's collision sphere touches world
-			# geometry (layer 1). The player body is on layer 2 and is excluded.
-			if _hand_overlaps_world(current_position):
-				var requested_correction := -hand_motion.limit_length(MAX_HAND_CORRECTION)
-				var before := global_position
-				# Move the capsule through the normal CharacterBody collision solver.
-				move_and_collide(requested_correction, false, 0.001, false)
-				var actual_correction := global_position - before
-				if delta > 0.0 and actual_correction.length() > 0.0005:
-					# A small amount of the push becomes momentum, so releasing a
-					# planted hand does not instantly cancel the movement.
-					velocity += actual_correction / delta * PUSH_MOMENTUM
+		var hand_delta := hand_now - hand_before
+		if hand_delta.length() <= MAX_HAND_STEP and hand_delta.length() > 0.0005:
+			# Check the whole path so a quick hand movement cannot tunnel through
+			# a thin floor/platform between physics frames.
+			if _hand_path_touches_world(hand_before, hand_now):
+				var player_before := global_position
+				var push := (-hand_delta).limit_length(MAX_PUSH_DISTANCE)
+				var collision := move_and_collide(push, false, 0.001, false)
+				var actual_push := global_position - player_before
 
+				if delta > 0.0 and actual_push.length() > 0.0005:
+					# Convert a portion of the actual resolved push into momentum.
+					velocity += actual_push / delta * PUSH_VELOCITY_BLEND
+					# Pushing down against the floor creates an upward launch.
+					if actual_push.y > JUMP_PUSH_THRESHOLD:
+						velocity.y = maxf(velocity.y, minf(actual_push.y / delta * 0.55, MAX_VERTICAL_SPEED))
+
+	# Character movement shifts the XR origin and both tracked hand world positions.
+	# Store the post-correction position to keep a planted hand stable next frame.
+	var hand_after := controller.global_position
+	_set_hand_history(is_left, hand_after, true)
+
+
+func _set_hand_history(is_left: bool, position: Vector3, valid: bool) -> void:
 	if is_left:
-		previous_left = current_position
-		left_has_previous = true
+		previous_left = position
+		left_has_previous = valid
 	else:
-		previous_right = current_position
-		right_has_previous = true
+		previous_right = position
+		right_has_previous = valid
+
+
+func _hand_path_touches_world(from_position: Vector3, to_position: Vector3) -> bool:
+	var distance := from_position.distance_to(to_position)
+	var samples := maxi(2, int(ceil(distance / (HAND_RADIUS * 0.65))))
+	for i in range(samples + 1):
+		var point := from_position.lerp(to_position, float(i) / float(samples))
+		if _hand_overlaps_world(point):
+			return true
+	return false
 
 
 func _hand_overlaps_world(hand_position: Vector3) -> bool:
@@ -158,9 +174,8 @@ func _hand_overlaps_world(hand_position: Vector3) -> bool:
 	query.collision_mask = 1
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
-	query.margin = 0.01
-	var hits := get_world_3d().direct_space_state.intersect_shape(query, 8)
-	return not hits.is_empty()
+	query.margin = 0.015
+	return not get_world_3d().direct_space_state.intersect_shape(query, 8).is_empty()
 
 
 func _center_body_under_head() -> void:
