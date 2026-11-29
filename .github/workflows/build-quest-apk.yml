@@ -61,19 +61,14 @@ jobs:
             echo "Godot Android source template was not found: $ANDROID_SOURCE_ZIP"
             exit 1
           fi
-          mkdir -p android/build
-          unzip -oq "$ANDROID_SOURCE_ZIP" -d android/build
-          echo '4.6.2.stable' > android/.build_version
-          touch android/build/.gdignore
-          if [ ! -f android/build/build.gradle ] && [ ! -f android/build/settings.gradle ] && [ ! -f android/build/app/build.gradle ]; then
-            echo "Unexpected Android template archive layout:"
-            unzip -l "$ANDROID_SOURCE_ZIP" | head -50
-            find android/build -maxdepth 4 -type f | head -50
-            exit 1
-          fi
-          echo "Installed Android Gradle template files:"
-          find android/build -maxdepth 3 -type f | head -40
-          echo "Template version: $(cat android/.build_version)"
+          rm -rf "$RUNNER_TEMP/hauntedtag_android_template"
+          mkdir -p "$RUNNER_TEMP/hauntedtag_android_template"
+          unzip -oq "$ANDROID_SOURCE_ZIP" -d "$RUNNER_TEMP/hauntedtag_android_template"
+          python3 scripts/patch_meta_manifest.py "$RUNNER_TEMP/hauntedtag_android_template"
+          (cd "$RUNNER_TEMP/hauntedtag_android_template" && zip -qr "$RUNNER_TEMP/android_source_patched.zip" .)
+          cp "$RUNNER_TEMP/android_source_patched.zip" "$ANDROID_SOURCE_ZIP"
+          echo "Patched the installed Godot 4.6.2 Android template in place."
+          unzip -p "$ANDROID_SOURCE_ZIP" src/main/AndroidManifest.xml | grep -E 'focusaware|com.oculus.intent.category.VR|screenOrientation'
 
       - name: Validate project and build Quest APK
         run: |
@@ -82,10 +77,6 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           mkdir -p build
           godot --headless --path . --editor --quit --verbose
-          python3 scripts/patch_meta_manifest.py android/build
-          # Use the patched project template; Godot otherwise regenerates from its stock template ZIP.
-          (cd android/build && zip -qr ../hauntedtag_android_source.zip .)
-          test -s android/hauntedtag_android_source.zip
           godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk --verbose
           test -s build/HAUNTED_TAG_Quest3.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump xmltree build/HAUNTED_TAG_Quest3.apk AndroidManifest.xml > build/manifest_dump.txt
