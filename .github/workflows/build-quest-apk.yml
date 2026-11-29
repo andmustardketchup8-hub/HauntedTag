@@ -47,6 +47,11 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           fi
 
+      - name: Install APK manifest patcher
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
         with:
@@ -87,6 +92,9 @@ jobs:
           godot --headless --path . --editor --quit --verbose
           godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk --verbose
           test -s build/HAUNTED_TAG_Quest3.apk
+          # Godot/Gradle can override template manifest values. Patch the final
+          # packaged APK after the merge, then verify the exact APK Meta receives.
+          python3 scripts/patch_final_apk_manifest.py build/HAUNTED_TAG_Quest3.apk "$HOME/.android/debug.keystore" "$ANDROID_HOME/build-tools/35.0.1"
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump xmltree build/HAUNTED_TAG_Quest3.apk AndroidManifest.xml > build/manifest_dump.txt
           echo "----- Exported APK manifest (aapt xmltree) -----"
           cat build/manifest_dump.txt
