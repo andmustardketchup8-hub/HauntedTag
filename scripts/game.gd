@@ -4,6 +4,7 @@ const PLAYER_SCRIPT = preload("res://scripts/player_rig.gd")
 
 var player: CharacterBody3D
 var world_environment: WorldEnvironment
+var remote_players: Dictionary = {}
 
 
 func _ready() -> void:
@@ -11,6 +12,10 @@ func _ready() -> void:
 	_setup_lighting()
 	_build_forest()
 	_spawn_player()
+	_spawn_computer()
+	MultiplayerClient.remote_player_joined.connect(_on_remote_player_joined)
+	MultiplayerClient.remote_player_left.connect(_on_remote_player_left)
+	MultiplayerClient.remote_pose_received.connect(_on_remote_pose)
 
 
 func _start_openxr() -> void:
@@ -142,3 +147,55 @@ func _spawn_player() -> void:
 	add_child(player)
 	player.add_to_group("player")
 	player.global_position = Vector3.ZERO
+
+
+func _spawn_computer() -> void:
+	var computer := Node3D.new()
+	computer.name = "ServerComputer"
+	computer.set_script(load("res://scripts/computer_station.gd"))
+	add_child(computer)
+
+
+func _on_remote_player_joined(player_id: String, player_name: String) -> void:
+	if remote_players.has(player_id):
+		return
+	var avatar := Node3D.new()
+	avatar.name = "Remote_" + player_id
+	var head_mesh := MeshInstance3D.new()
+	var head_sphere := SphereMesh.new()
+	head_sphere.radius = 0.19
+	head_sphere.height = 0.38
+	head_mesh.mesh = head_sphere
+	var mat := _material(Color(0.12, 0.55, 1.0))
+	head_mesh.material_override = mat
+	avatar.add_child(head_mesh)
+	var label := Label3D.new()
+	label.text = player_name
+	label.position = Vector3(0, 0.35, 0)
+	label.font_size = 28
+	label.pixel_size = 0.002
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	avatar.add_child(label)
+	for side in [-1.0, 1.0]:
+		var hand := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.085
+		sphere.height = 0.17
+		hand.mesh = sphere
+		hand.position = Vector3(side * 0.35, -0.25, -0.15)
+		hand.material_override = mat
+		avatar.add_child(hand)
+	add_child(avatar)
+	remote_players[player_id] = avatar
+
+
+func _on_remote_player_left(player_id: String) -> void:
+	if remote_players.has(player_id):
+		(remote_players[player_id] as Node).queue_free()
+		remote_players.erase(player_id)
+
+
+func _on_remote_pose(player_id: String, _player_name: String, position: Vector3) -> void:
+	if not remote_players.has(player_id):
+		_on_remote_player_joined(player_id, _player_name)
+	(remote_players[player_id] as Node3D).global_position = position
