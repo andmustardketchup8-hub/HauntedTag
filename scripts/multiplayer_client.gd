@@ -52,7 +52,7 @@ func connect_server() -> void:
 	else:
 		status_changed.emit("Connecting to public server...")
 
-func set_name(value: String) -> void:
+func set_player_name(value: String) -> void:
 	player_name = value.strip_edges().substr(0, 16)
 	if player_name.is_empty():
 		player_name = "Player"
