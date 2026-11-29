@@ -1,12 +1,15 @@
 extends CharacterBody3D
 
 @export var target: Node3D
-@export var chase_speed := 2.65
-@export var chase_acceleration := 5.5
+@export var chase_speed := 3.8
+@export var chase_acceleration := 9.0
 const GRAVITY := 9.8
 
 
 func _ready() -> void:
+	add_to_group("monster")
+	floor_snap_length = 0.15
+	floor_stop_on_slope = false
 	collision_layer = 4
 	collision_mask = 1
 
@@ -55,7 +58,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target):
-		return
+		target = get_tree().get_first_node_in_group("player") as Node3D
+		if not is_instance_valid(target):
+			return
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
@@ -64,11 +69,13 @@ func _physics_process(delta: float) -> void:
 
 	var to_player := target.global_position - global_position
 	to_player.y = 0.0
-	if to_player.length() > 0.9:
+	if to_player.length() > 0.65:
 		var direction := to_player.normalized()
 		velocity.x = move_toward(velocity.x, direction.x * chase_speed, chase_acceleration * delta)
 		velocity.z = move_toward(velocity.z, direction.z * chase_speed, chase_acceleration * delta)
-		look_at(Vector3(target.global_position.x, global_position.y, target.global_position.z), Vector3.UP)
+		var look_target := Vector3(target.global_position.x, global_position.y, target.global_position.z)
+		if global_position.distance_squared_to(look_target) > 0.0001:
+			look_at(look_target, Vector3.UP)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, chase_speed * 3.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, chase_speed * 3.0 * delta)
