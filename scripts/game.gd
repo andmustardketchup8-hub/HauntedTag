@@ -8,6 +8,7 @@ var monster: CharacterBody3D
 var respawn_point := Vector3(0.0, 0.0, 0.0)
 var monster_start := Vector3(0.0, 0.0, -16.0)
 var caught_cooldown := 0.0
+var jumpscare_active := false
 
 
 func _ready() -> void:
@@ -22,13 +23,67 @@ func _process(delta: float) -> void:
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
 		return
+	if jumpscare_active:
+		return
 	if is_instance_valid(player) and is_instance_valid(monster):
 		var distance := Vector2(
 			player.global_position.x - monster.global_position.x,
 			player.global_position.z - monster.global_position.z
 		).length()
-		if distance < 1.15:
-			_respawn_player()
+		if distance < 1.35:
+			_begin_jumpscare()
+
+
+func _begin_jumpscare() -> void:
+	if jumpscare_active or not is_instance_valid(player) or not is_instance_valid(monster):
+		return
+	jumpscare_active = true
+	player.velocity = Vector3.ZERO
+	player.set_physics_process(false)
+
+	# A brief, stylized monster-face pop directly in front of the headset camera.
+	var scare := Node3D.new()
+	scare.name = "JumpscareFace"
+	player.head.add_child(scare)
+	scare.position = Vector3(0.0, 0.0, -1.25)
+	scare.scale = Vector3.ONE * 0.08
+
+	var face := MeshInstance3D.new()
+	var face_mesh := SphereMesh.new()
+	face_mesh.radius = 0.30
+	face_mesh.height = 0.60
+	face.mesh = face_mesh
+	var face_material := StandardMaterial3D.new()
+	face_material.albedo_color = Color(0.008, 0.012, 0.016)
+	face_material.roughness = 0.95
+	face.material_override = face_material
+	scare.add_child(face)
+
+	var eye_material := StandardMaterial3D.new()
+	eye_material.albedo_color = Color(1.0, 0.08, 0.025)
+	eye_material.emission_enabled = true
+	eye_material.emission = Color(1.0, 0.025, 0.005)
+	eye_material.emission_energy_multiplier = 3.0
+	for side in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.055
+		eye_mesh.height = 0.11
+		eye.mesh = eye_mesh
+		eye.material_override = eye_material
+		eye.position = Vector3(0.12 * side, 0.08, -0.265)
+		scare.add_child(eye)
+
+	var scare_tween := create_tween().set_parallel(true)
+	scare_tween.tween_property(scare, "position", Vector3(0.0, 0.0, -0.38), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	scare_tween.tween_property(scare, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(0.85).timeout
+
+	if is_instance_valid(scare):
+		scare.queue_free()
+	_respawn_player()
+	player.set_physics_process(true)
+	jumpscare_active = false
 
 
 func _start_openxr() -> void:
