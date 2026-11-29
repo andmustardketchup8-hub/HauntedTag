@@ -64,7 +64,7 @@ func _ready() -> void:
 	head_sphere.height = 0.38
 	head_visual.mesh = head_sphere
 	var head_material := StandardMaterial3D.new()
-	head_material.albedo_color = Color(0.78, 0.82, 0.90)
+	head_material.albedo_color = Color(0.025, 0.12, 0.95)
 	head_material.roughness = 0.5
 	head_visual.material_override = head_material
 	add_child(head_visual)
@@ -80,8 +80,8 @@ func _ready() -> void:
 
 	hand_collision_shape = SphereShape3D.new()
 	hand_collision_shape.radius = HAND_RADIUS
-	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.10, 0.72, 1.0))
-	right_controller = _create_hand("RightBallHand", &"right_hand", Color(1.0, 0.58, 0.14))
+	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.025, 0.12, 0.95))
+	right_controller = _create_hand("RightBallHand", &"right_hand", Color(0.025, 0.12, 0.95))
 	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
 
 
@@ -131,8 +131,8 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	var hand_mesh := MeshInstance3D.new()
 	hand_mesh.name = "TrackedBallVisual"
 	var sphere := SphereMesh.new()
-	sphere.radius = HAND_RADIUS
-	sphere.height = HAND_RADIUS * 2.0
+	sphere.radius = 0.085
+	sphere.height = 0.17
 	hand_mesh.mesh = sphere
 	var material := StandardMaterial3D.new()
 	material.albedo_color = hand_color
