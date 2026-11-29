@@ -24,6 +24,7 @@ var right_has_previous := false
 var hand_collision_shape: SphereShape3D
 var head_visual: MeshInstance3D
 var player_name_label: Label3D
+var monster_eyes: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -242,3 +243,26 @@ func set_monster_mode(enabled: bool) -> void:
 			hand_material.albedo_color = avatar_color
 			hand_material.emission = Color(0.65, 0.025, 0.015) if enabled else Color(0.025, 0.12, 0.95)
 			hand_material.emission_enabled = enabled
+
+	if enabled and monster_eyes.is_empty():
+		var eye_material := StandardMaterial3D.new()
+		eye_material.albedo_color = Color(1.0, 0.035, 0.01)
+		eye_material.emission_enabled = true
+		eye_material.emission = Color(1.0, 0.015, 0.005)
+		eye_material.emission_energy_multiplier = 3.0
+		for side in [-1.0, 1.0]:
+			var eye := MeshInstance3D.new()
+			eye.name = "MonsterEye"
+			var eye_sphere := SphereMesh.new()
+			eye_sphere.radius = 0.045
+			eye_sphere.height = 0.09
+			eye.mesh = eye_sphere
+			eye.material_override = eye_material
+			head_visual.add_child(eye)
+			eye.position = Vector3(side * 0.085, 0.035, -0.145)
+			monster_eyes.append(eye)
+	elif not enabled:
+		for eye in monster_eyes:
+			if is_instance_valid(eye):
+				eye.queue_free()
+		monster_eyes.clear()
