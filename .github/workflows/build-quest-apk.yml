@@ -1,4 +1,4 @@
-name: Build HAUNTED TAG Quest APK
+name: Build HAUNTED TAG Quest APK and Desktop Games
 
 on:
   push:
@@ -54,9 +54,6 @@ jobs:
           use-dotnet: false
           include-templates: true
 
-      - name: Use Godot 4.6 built-in Android OpenXR loader
-        run: echo "Godot 4.6 bundles the Khronos Android OpenXR loader; no vendor GDExtension is needed for this prototype."
-
       - name: Install Android Gradle build template
         run: |
           ANDROID_SOURCE_ZIP="$HOME/.local/share/godot/export_templates/4.6.2.stable/android_source.zip"
@@ -66,7 +63,6 @@ jobs:
           fi
           mkdir -p android/build
           unzip -oq "$ANDROID_SOURCE_ZIP" -d android/build
-          # Match Godot 4.6.2's installer metadata so the exporter's version check passes.
           echo '4.6.2.stable' > android/.build_version
           touch android/build/.gdignore
           if [ ! -f android/build/build.gradle ] && [ ! -f android/build/settings.gradle ] && [ ! -f android/build/app/build.gradle ]; then
@@ -94,5 +90,75 @@ jobs:
         with:
           name: HAUNTED_TAG_Quest3_APK
           path: build/HAUNTED_TAG_Quest3.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: "4.6.2"
+          use-dotnet: false
+          include-templates: true
+
+      - name: Validate project and export Windows game
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          godot --headless --path . --editor --quit
+          godot --headless --path . --export-release "Windows Desktop" build/HAUNTED_TAG_Windows.exe
+          if (!(Test-Path build/HAUNTED_TAG_Windows.exe) -or (Get-Item build/HAUNTED_TAG_Windows.exe).Length -le 0) {
+            throw "Windows executable was not created or is empty."
+          }
+          if (!(Test-Path build/HAUNTED_TAG_Windows.pck) -or (Get-Item build/HAUNTED_TAG_Windows.pck).Length -le 0) {
+            throw "Windows game data file was not created or is empty."
+          }
+
+      - name: Package Windows game
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build/HAUNTED_TAG_Windows.exe,build/HAUNTED_TAG_Windows.pck -DestinationPath build/HAUNTED_TAG_Windows.zip -Force
+          if ((Get-Item build/HAUNTED_TAG_Windows.zip).Length -le 0) { throw "Windows ZIP is empty." }
+
+      - name: Upload Windows game
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAUNTED_TAG_Windows
+          path: build/HAUNTED_TAG_Windows.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Godot and export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: "4.6.2"
+          use-dotnet: false
+          include-templates: true
+
+      - name: Validate project and export macOS game
+        run: |
+          mkdir -p build
+          godot --headless --path . --editor --quit
+          godot --headless --path . --export-release "macOS" build/HAUNTED_TAG_macOS.zip
+          test -s build/HAUNTED_TAG_macOS.zip
+
+      - name: Upload macOS game
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAUNTED_TAG_macOS
+          path: build/HAUNTED_TAG_macOS.zip
           if-no-files-found: error
           retention-days: 30
