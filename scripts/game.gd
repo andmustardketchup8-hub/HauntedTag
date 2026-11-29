@@ -42,15 +42,8 @@ func _process(delta: float) -> void:
 	_update_placement_line()
 	_poll_controller_triggers()
 	_poll_npc_head_grab()
-	if jumpscare_active or not monster_mode or not is_instance_valid(npc_player):
-		return
-	if is_instance_valid(player):
-		var distance := Vector2(
-			player.global_position.x - npc_player.global_position.x,
-			player.global_position.z - npc_player.global_position.z
-		).length()
-		if distance < 1.25:
-			_tag_npc_player()
+	# Monster Mode is a manual head-grab mode. Do not auto-tag or teleport
+	# the NPC just because the monster walks close to it.
 
 
 func _tag_npc_player() -> void:
@@ -351,7 +344,7 @@ func _on_controller_trigger(controller: XRController3D) -> void:
 		return
 	if is_instance_valid(control_panel):
 		for button in control_panel.get_children():
-			if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 0.72:
+			if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 1.15:
 				match String(button.get_meta("action", "")):
 					"spawn_player":
 						_spawn_player_model()
@@ -420,6 +413,10 @@ func _controller_grip_down(controller: XRController3D) -> bool:
 
 
 func _poll_npc_head_grab() -> void:
+	if not monster_mode or not is_instance_valid(player):
+		left_grip_was_down = _controller_grip_down(player.left_controller) if is_instance_valid(player) else false
+		right_grip_was_down = _controller_grip_down(player.right_controller) if is_instance_valid(player) else false
+		return
 	if not is_instance_valid(npc_player) or not npc_player.has_method("detach_head"):
 		return
 	var left_down := _controller_grip_down(player.left_controller)
@@ -481,7 +478,7 @@ func _toggle_monster_mode() -> void:
 	monster_mode = not monster_mode
 	if is_instance_valid(player) and player.has_method("set_monster_mode"):
 		player.set_monster_mode(monster_mode)
-	print("HAUNTED TAG: Monster mode ", "ON" if monster_mode else "OFF")
+	print("HAUNTED TAG: Monster mode ", "ON - grab the NPC head with grip" if monster_mode else "OFF")
 
 
 func _toggle_blue_sky() -> void:
