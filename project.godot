@@ -2,7 +2,6 @@
 config_version=5
 
 [application]
-config/features=PackedStringArray("4.6", "GL Compatibility")
 config/name="HAUNTED TAG"
 config/icon="res://icon.svg"
 run/main_scene="res://scenes/main.tscn"
