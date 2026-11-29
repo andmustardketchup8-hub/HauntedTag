@@ -155,33 +155,108 @@ func _on_remote_player_joined(player_id: String, player_name: String) -> void:
 		return
 	var avatar := Node3D.new()
 	avatar.name = "Remote_" + player_id
+	var body_mat := _material(Color(0.075, 0.085, 0.11))
+	var light_mat := _material(Color(0.34, 0.36, 0.40))
+	var face_mat := _material(Color(0.78, 0.80, 0.82))
+	var dark_mat := _material(Color(0.012, 0.015, 0.02))
+
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.29
+	torso_mesh.height = 0.92
+	torso.mesh = torso_mesh
+	torso.material_override = body_mat
+	torso.position.y = 0.92
+	avatar.add_child(torso)
+
+	var chest := MeshInstance3D.new()
+	var chest_mesh := SphereMesh.new()
+	chest_mesh.radius = 0.25
+	chest_mesh.height = 0.68
+	chest.mesh = chest_mesh
+	chest.scale = Vector3(0.86, 1.0, 0.30)
+	chest.position = Vector3(0.0, 0.94, -0.205)
+	chest.material_override = light_mat
+	avatar.add_child(chest)
+
 	var head_mesh := MeshInstance3D.new()
 	var head_sphere := SphereMesh.new()
 	head_sphere.radius = 0.19
 	head_sphere.height = 0.38
 	head_mesh.mesh = head_sphere
-	var mat := _material(Color(0.12, 0.55, 1.0))
-	head_mesh.material_override = mat
+	head_mesh.material_override = body_mat
+	head_mesh.position.y = 1.62
 	avatar.add_child(head_mesh)
+
+	var muzzle := MeshInstance3D.new()
+	var muzzle_mesh := SphereMesh.new()
+	muzzle_mesh.radius = 0.105
+	muzzle_mesh.height = 0.13
+	muzzle.mesh = muzzle_mesh
+	muzzle.scale = Vector3(1.2, 0.8, 0.55)
+	muzzle.position = Vector3(0.0, 1.555, -0.165)
+	muzzle.material_override = face_mat
+	avatar.add_child(muzzle)
+
+	for side in [-1.0, 1.0]:
+		var socket := MeshInstance3D.new()
+		var socket_mesh := SphereMesh.new()
+		socket_mesh.radius = 0.060
+		socket_mesh.height = 0.12
+		socket.mesh = socket_mesh
+		socket.scale = Vector3(1.0, 1.0, 0.42)
+		socket.position = Vector3(side * 0.075, 1.665, -0.158)
+		socket.material_override = face_mat
+		avatar.add_child(socket)
+		var eye := MeshInstance3D.new()
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.038
+		eye_mesh.height = 0.076
+		eye.mesh = eye_mesh
+		eye.scale = Vector3(1.0, 1.0, 0.45)
+		eye.position = Vector3(side * 0.075, 1.665, -0.185)
+		eye.material_override = dark_mat
+		avatar.add_child(eye)
+
+	for side in [-1.0, 1.0]:
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.105
+		arm_mesh.height = 0.95
+		arm.mesh = arm_mesh
+		arm.material_override = body_mat
+		arm.position = Vector3(side * 0.43, 0.86, 0.0)
+		arm.rotation.z = side * deg_to_rad(-34.0)
+		avatar.add_child(arm)
+
+		var palm := MeshInstance3D.new()
+		var palm_mesh := SphereMesh.new()
+		palm_mesh.radius = 0.075
+		palm_mesh.height = 0.11
+		palm.mesh = palm_mesh
+		palm.scale = Vector3(1.0, 0.78, 0.48)
+		palm.position = Vector3(side * 0.70, 0.47, -0.04)
+		palm.material_override = body_mat
+		avatar.add_child(palm)
+		for finger_index in range(3):
+			var finger := MeshInstance3D.new()
+			var finger_mesh := CapsuleMesh.new()
+			finger_mesh.radius = 0.022
+			finger_mesh.height = 0.095
+			finger.mesh = finger_mesh
+			finger.position = Vector3(side * (0.70 + (float(finger_index) - 1.0) * 0.045), 0.405, -0.045)
+			finger.material_override = body_mat
+			avatar.add_child(finger)
+
 	var label := Label3D.new()
 	label.text = player_name
-	label.position = Vector3(0, 0.35, 0)
+	label.position = Vector3(0.0, 1.98, 0.0)
 	label.font_size = 28
 	label.pixel_size = 0.002
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	avatar.add_child(label)
-	for side in [-1.0, 1.0]:
-		var hand := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.085
-		sphere.height = 0.17
-		hand.mesh = sphere
-		hand.position = Vector3(side * 0.35, -0.25, -0.15)
-		hand.material_override = mat
-		avatar.add_child(hand)
 	add_child(avatar)
 	remote_players[player_id] = avatar
-
 
 func _on_remote_player_left(player_id: String) -> void:
 	if remote_players.has(player_id):
