@@ -21,6 +21,9 @@ var placement_line: MeshInstance3D
 var placement_mesh: ImmediateMesh
 var placement_hit := Vector3.ZERO
 var npc_spawn_position := Vector3.ZERO
+var placement_has_hit := false
+var left_trigger_was_down := false
+var right_trigger_was_down := false
 
 
 func _ready() -> void:
@@ -35,6 +38,7 @@ func _process(delta: float) -> void:
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
 	_update_placement_line()
+	_poll_controller_triggers()
 	if jumpscare_active or not monster_mode or not is_instance_valid(npc_player):
 		return
 	if is_instance_valid(player):
@@ -282,8 +286,6 @@ func _create_control_panel() -> void:
 	_add_control_button("Remove Monster", Vector3(0.69, 0.0, 0.0), Color(0.25, 0.06, 0.06), "remove_monster")
 	_add_control_button("Blue Sky", Vector3(1.15, 0.0, 0.0), Color(0.12, 0.48, 1.0), "sky")
 
-	player.left_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.left_controller))
-	player.right_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.right_controller))
 	_setup_placement_line()
 
 
@@ -317,27 +319,51 @@ func _add_control_button(label_text: String, button_position: Vector3, button_co
 	button.add_child(label)
 
 
-func _on_controller_button_pressed(button_name: String, controller: XRController3D) -> void:
-	if not button_name.to_lower().contains("trigger"):
+func _controller_trigger_down(controller: XRController3D) -> bool:
+	if not is_instance_valid(controller):
+		return false
+	# Quest/OpenXR exposes the index trigger as trigger_click. The trigger
+	# alias is also checked for runtimes that expose the analog action name.
+	return controller.is_button_pressed("trigger_click") or controller.is_button_pressed("trigger")
+
+
+func _poll_controller_triggers() -> void:
+	if not is_instance_valid(player):
 		return
-	if not is_instance_valid(control_panel) or not is_instance_valid(controller):
+	var left_down := _controller_trigger_down(player.left_controller)
+	var right_down := _controller_trigger_down(player.right_controller)
+
+	# Process only the press edge, so holding the trigger cannot repeatedly
+	# activate a kiosk button or place multiple player models.
+	if left_down and not left_trigger_was_down:
+		_on_controller_trigger(player.left_controller)
+	if right_down and not right_trigger_was_down:
+		_on_controller_trigger(player.right_controller)
+
+	left_trigger_was_down = left_down
+	right_trigger_was_down = right_down
+
+
+func _on_controller_trigger(controller: XRController3D) -> void:
+	if not is_instance_valid(controller):
 		return
-	for button in control_panel.get_children():
-		if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 0.32:
-			match String(button.get_meta("action", "")):
-				"spawn_player":
-					_spawn_player_model()
-				"remove_player":
-					_remove_player_model()
-				"monster_mode":
-					_toggle_monster_mode()
-				"spawn_monster":
-					_spawn_monster()
-				"remove_monster":
-					_remove_monster()
-				"sky":
-					_toggle_blue_sky()
-			return
+	if is_instance_valid(control_panel):
+		for button in control_panel.get_children():
+			if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 0.48:
+				match String(button.get_meta("action", "")):
+					"spawn_player":
+						_spawn_player_model()
+					"remove_player":
+						_remove_player_model()
+					"monster_mode":
+						_toggle_monster_mode()
+					"spawn_monster":
+						_spawn_monster()
+					"remove_monster":
+						_remove_monster()
+					"sky":
+						_toggle_blue_sky()
+				return
 	if player_placement_mode and controller == placement_controller:
 		_place_player_model()
 
@@ -371,7 +397,8 @@ func _update_placement_line() -> void:
 	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var target := ray_end
-	if not hit.is_empty():
+	placement_has_hit = not hit.is_empty()
+	if placement_has_hit:
 		target = hit.position
 	placement_hit = target
 	var local_end := placement_controller.to_local(target)
@@ -384,7 +411,7 @@ func _update_placement_line() -> void:
 
 
 func _place_player_model() -> void:
-	if not player_placement_mode:
+	if not player_placement_mode or not placement_has_hit:
 		return
 	if is_instance_valid(npc_player):
 		npc_player.queue_free()
@@ -395,6 +422,7 @@ func _place_player_model() -> void:
 	npc_spawn_position = placement_hit
 	npc_player.global_position = npc_spawn_position
 	player_placement_mode = false
+	placement_has_hit = false
 	if is_instance_valid(placement_line):
 		placement_line.visible = false
 	print("HAUNTED TAG: Stationary player placed at ", npc_spawn_position)
