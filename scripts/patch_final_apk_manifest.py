@@ -9,6 +9,9 @@ from pathlib import Path
 apk = Path(sys.argv[1]).resolve()
 keystore = Path(sys.argv[2]).resolve()
 build_tools = Path(sys.argv[3]).resolve()
+key_alias = sys.argv[4] if len(sys.argv) > 4 else "androiddebugkey"
+store_password = sys.argv[5] if len(sys.argv) > 5 else "android"
+key_password = sys.argv[6] if len(sys.argv) > 6 else store_password
 if not apk.is_file() or not keystore.is_file():
     raise SystemExit("APK or signing keystore is missing")
 
@@ -73,8 +76,8 @@ with tempfile.TemporaryDirectory(prefix="hauntedtag-apk-") as tmp:
     subprocess.run([str(build_tools / "zipalign"), "-f", "-p", "4", str(unsigned), str(aligned)], check=True)
     subprocess.run([
         str(build_tools / "apksigner"), "sign", "--ks", str(keystore),
-        "--ks-pass", "pass:android", "--key-pass", "pass:android",
-        "--ks-key-alias", "androiddebugkey", "--out", str(apk), str(aligned)
+        "--ks-pass", "pass:" + store_password, "--key-pass", "pass:" + key_password,
+        "--ks-key-alias", key_alias, "--out", str(apk), str(aligned)
     ], check=True)
 
 # Verify the final, signed APK's decoded manifest (not the template).
