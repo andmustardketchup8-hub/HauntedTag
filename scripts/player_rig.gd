@@ -297,13 +297,18 @@ func _update_avatar_arms() -> void:
 
 
 func _position_arm(arm: MeshInstance3D, shoulder: Vector3, hand_position: Vector3) -> void:
-	var midpoint := (shoulder + hand_position) * 0.5
 	var direction := hand_position - shoulder
-	arm.global_position = midpoint
-	if direction.length() > 0.01:
-		arm.quaternion = Quaternion(Vector3.UP, direction.normalized())
+	var length := direction.length()
+	var midpoint := (shoulder + hand_position) * 0.5
+	# Apply a WORLD transform so turning the player cannot twist the arms
+	# away from their tracked hands.
+	if length > 0.01:
+		var arm_rotation := Quaternion(Vector3.UP, direction / length)
+		arm.global_transform = Transform3D(Basis(arm_rotation), midpoint)
+	else:
+		arm.global_position = midpoint
 	var capsule := arm.mesh as CapsuleMesh
-	capsule.height = maxf(0.22, direction.length() + 0.20)
+	capsule.height = maxf(0.22, length + 0.20)
 
 
 func _build_hand_visual(controller: XRController3D, hand_color: Color) -> void:
