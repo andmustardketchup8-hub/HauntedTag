@@ -1,26 +1,28 @@
 extends Node3D
 
 const HEAD_RADIUS := 0.19
+const HAND_RADIUS := 0.085
 const BLUE := Color(0.025, 0.12, 0.95)
 
 var head_mesh: MeshInstance3D
 var left_hand: MeshInstance3D
 var right_hand: MeshInstance3D
-var head_is_detached := false
+var has_been_taken_down := false
 
 
 func _ready() -> void:
 	name = "StationaryNPC"
-	_build_body()
+	# The NPC intentionally has no torso/capsule visual: only the head and
+	# the two blue ball hands are visible.
 	head_mesh = _make_sphere("PlayerHead", HEAD_RADIUS, BLUE)
 	head_mesh.position = Vector3(0.0, 1.48, 0.0)
 	add_child(head_mesh)
 
-	left_hand = _make_sphere("LeftHand", 0.085, BLUE)
+	left_hand = _make_sphere("LeftHand", HAND_RADIUS, BLUE)
 	left_hand.position = Vector3(-0.36, 1.05, -0.02)
 	add_child(left_hand)
 
-	right_hand = _make_sphere("RightHand", 0.085, BLUE)
+	right_hand = _make_sphere("RightHand", HAND_RADIUS, BLUE)
 	right_hand.position = Vector3(0.36, 1.05, -0.02)
 	add_child(right_hand)
 
@@ -32,32 +34,6 @@ func _ready() -> void:
 	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_tag.position = Vector3(0.0, 1.88, 0.0)
 	add_child(name_tag)
-
-
-func _build_body() -> void:
-	var body := StaticBody3D.new()
-	body.name = "NPCBody"
-	body.collision_layer = 8
-	body.collision_mask = 1
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.22
-	capsule.height = 1.35
-	shape.shape = capsule
-	shape.position.y = 0.68
-	body.add_child(shape)
-	var visual := MeshInstance3D.new()
-	var capsule_mesh := CapsuleMesh.new()
-	capsule_mesh.radius = 0.22
-	capsule_mesh.height = 1.35
-	visual.mesh = capsule_mesh
-	visual.position.y = 0.68
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.035, 0.045, 0.075)
-	material.roughness = 0.8
-	visual.material_override = material
-	body.add_child(visual)
-	add_child(body)
 
 
 func _make_sphere(node_name: String, radius: float, color: Color) -> MeshInstance3D:
@@ -74,41 +50,44 @@ func _make_sphere(node_name: String, radius: float, color: Color) -> MeshInstanc
 	return mesh_instance
 
 
-func detach_head() -> void:
-	if head_is_detached or not is_instance_valid(head_mesh):
+func _detach_ball(source: MeshInstance3D, piece_name: String, radius: float, impulse: Vector3) -> void:
+	if not is_instance_valid(source):
 		return
-	head_is_detached = true
 	var detached := RigidBody3D.new()
-	detached.name = "DetachedNPCHead"
-	detached.mass = 0.35
+	detached.name = piece_name
+	detached.mass = 0.22 if radius < 0.1 else 0.35
 	detached.collision_layer = 8
 	detached.collision_mask = 1
-	var sphere_shape := CollisionShape3D.new()
-	var collision_sphere := SphereShape3D.new()
-	collision_sphere.radius = HEAD_RADIUS
-	sphere_shape.shape = collision_sphere
-	detached.add_child(sphere_shape)
+	var sphere_shape := SphereShape3D.new()
+	sphere_shape.radius = radius
+	var collision := CollisionShape3D.new()
+	collision.shape = sphere_shape
+	detached.add_child(collision)
 	var visual := MeshInstance3D.new()
 	var sphere_mesh := SphereMesh.new()
-	sphere_mesh.radius = HEAD_RADIUS
-	sphere_mesh.height = HEAD_RADIUS * 2.0
+	sphere_mesh.radius = radius
+	sphere_mesh.height = radius * 2.0
 	visual.mesh = sphere_mesh
-	if head_mesh.material_override != null:
-		visual.material_override = head_mesh.material_override.duplicate()
+	if source.material_override != null:
+		visual.material_override = source.material_override.duplicate()
 	detached.add_child(visual)
-	var head_position := head_mesh.global_position
-	head_mesh.queue_free()
-	head_mesh = null
+	var piece_position := source.global_position
+	source.queue_free()
 	get_parent().add_child(detached)
-	detached.global_position = head_position
-	detached.apply_central_impulse(Vector3(0.15, 1.4, -0.25))
-	await get_tree().create_timer(2.5).timeout
-	if is_instance_valid(detached):
-		detached.queue_free()
-	if not is_inside_tree():
+	detached.global_position = piece_position
+	detached.apply_central_impulse(impulse)
+
+
+func detach_head() -> void:
+	if has_been_taken_down or not is_instance_valid(head_mesh):
 		return
-	head_mesh = _make_sphere("PlayerHead", HEAD_RADIUS, BLUE)
-	head_mesh.position = Vector3(0.0, 1.48, 0.0)
-	add_child(head_mesh)
-	head_is_detached = false
-	print("HAUNTED TAG: NPC head respawned.")
+	has_been_taken_down = true
+	# A quick stylized separation: head and both ball hands fall as separate
+	# physics objects. No blood, injury detail, or bouncing respawn.
+	_detach_ball(head_mesh, "DetachedNPCHead", HEAD_RADIUS, Vector3(0.0, 1.25, -0.18))
+	_detach_ball(left_hand, "DetachedNPCLeftBall", HAND_RADIUS, Vector3(-0.42, 0.72, 0.0))
+	_detach_ball(right_hand, "DetachedNPCRightBall", HAND_RADIUS, Vector3(0.42, 0.72, 0.0))
+	var name_tag := get_node_or_null("NameTag")
+	if is_instance_valid(name_tag):
+		name_tag.queue_free()
+	print("HAUNTED TAG: NPC taken down. Head and both ball hands detached.")
