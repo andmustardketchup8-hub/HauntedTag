@@ -24,6 +24,8 @@ var npc_spawn_position := Vector3.ZERO
 var placement_has_hit := false
 var left_trigger_was_down := false
 var right_trigger_was_down := false
+var left_grip_was_down := false
+var right_grip_was_down := false
 
 
 func _ready() -> void:
@@ -39,6 +41,7 @@ func _process(delta: float) -> void:
 		caught_cooldown -= delta
 	_update_placement_line()
 	_poll_controller_triggers()
+	_poll_npc_head_grab()
 	if jumpscare_active or not monster_mode or not is_instance_valid(npc_player):
 		return
 	if is_instance_valid(player):
@@ -349,7 +352,7 @@ func _on_controller_trigger(controller: XRController3D) -> void:
 		return
 	if is_instance_valid(control_panel):
 		for button in control_panel.get_children():
-			if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 0.48:
+			if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 0.72:
 				match String(button.get_meta("action", "")):
 					"spawn_player":
 						_spawn_player_model()
@@ -395,6 +398,7 @@ func _update_placement_line() -> void:
 	var ray_start := placement_controller.global_position
 	var ray_end := ray_start + (-placement_controller.global_basis.z * 30.0)
 	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1)
+	query.collide_with_areas = false
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var target := ray_end
 	placement_has_hit = not hit.is_empty()
@@ -408,6 +412,32 @@ func _update_placement_line() -> void:
 	placement_mesh.surface_add_vertex(local_end)
 	placement_mesh.surface_end()
 	placement_line.visible = true
+
+
+func _controller_grip_down(controller: XRController3D) -> bool:
+	if not is_instance_valid(controller):
+		return false
+	return controller.is_button_pressed("grip_click") or controller.is_button_pressed("grip")
+
+
+func _poll_npc_head_grab() -> void:
+	if not is_instance_valid(npc_player) or not npc_player.has_method("detach_head"):
+		return
+	var left_down := _controller_grip_down(player.left_controller)
+	var right_down := _controller_grip_down(player.right_controller)
+	if left_down and not left_grip_was_down:
+		_try_grab_npc_head(player.left_controller)
+	if right_down and not right_grip_was_down:
+		_try_grab_npc_head(player.right_controller)
+	left_grip_was_down = left_down
+	right_grip_was_down = right_down
+
+
+func _try_grab_npc_head(controller: XRController3D) -> void:
+	if not is_instance_valid(controller) or not is_instance_valid(npc_player.head_mesh):
+		return
+	if controller.global_position.distance_to(npc_player.head_mesh.global_position) <= 0.42:
+		npc_player.detach_head()
 
 
 func _place_player_model() -> void:
@@ -429,8 +459,14 @@ func _place_player_model() -> void:
 
 
 func _spawn_player_model() -> void:
+	if not is_instance_valid(player):
+		return
 	player_placement_mode = true
-	print("HAUNTED TAG: Aim with the right controller and press trigger to place the player.")
+	placement_controller = player.right_controller
+	placement_has_hit = false
+	if is_instance_valid(placement_line):
+		placement_line.visible = true
+	print("HAUNTED TAG: Aim the blue line at the ground, then press the right trigger to place the stationary NPC.")
 
 
 func _remove_player_model() -> void:
