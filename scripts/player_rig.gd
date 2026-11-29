@@ -23,6 +23,10 @@ var left_has_previous := false
 var right_has_previous := false
 var hand_collision_shape: SphereShape3D
 var head_visual: MeshInstance3D
+var body_visual: MeshInstance3D
+var chest_patch: MeshInstance3D
+var left_arm_visual: MeshInstance3D
+var right_arm_visual: MeshInstance3D
 var player_name_label: Label3D
 var monster_eyes: Array[MeshInstance3D] = []
 var desktop_mode := false
@@ -69,7 +73,7 @@ func _ready() -> void:
 	head_sphere.height = 0.38
 	head_visual.mesh = head_sphere
 	var head_material := StandardMaterial3D.new()
-	head_material.albedo_color = Color(0.025, 0.12, 0.95)
+	head_material.albedo_color = Color(0.075, 0.085, 0.11)
 	head_material.roughness = 0.5
 	head_visual.material_override = head_material
 	add_child(head_visual)
@@ -92,6 +96,7 @@ func _ready() -> void:
 
 	hand_collision_shape = SphereShape3D.new()
 	hand_collision_shape.radius = HAND_RADIUS
+	_build_avatar_body()
 	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.025, 0.12, 0.95))
 	right_controller = _create_hand("RightBallHand", &"right_hand", Color(0.025, 0.12, 0.95))
 
@@ -124,6 +129,7 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(head) and is_instance_valid(head_visual):
 		head_visual.global_position = head.global_position
 		head_visual.global_rotation = head.global_rotation
+		_update_avatar_arms()
 		player_name_label.global_position = head.global_position + Vector3(0.0, 0.32, 0.0)
 
 
@@ -188,22 +194,142 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	xr_origin.add_child(controller)
 	controller.tracking_changed.connect(_on_hand_tracking_changed.bind(hand_name))
 
-	var hand_mesh := MeshInstance3D.new()
-	hand_mesh.name = "TrackedBallVisual"
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.085
-	sphere.height = 0.17
-	hand_mesh.mesh = sphere
+	_build_hand_visual(controller, hand_color)
+	return controller
+
+
+# Original HAUNTED TAG avatar: broad tapered torso, sloped shoulders, long
+# articulated-looking arms, sculpted hands, and a simple expressive face.
+# The silhouette is intentionally distinct from the round-head/ball-hand look.
+func _build_avatar_body() -> void:
+	var body_material := StandardMaterial3D.new()
+	body_material.albedo_color = Color(0.075, 0.085, 0.11)
+	body_material.roughness = 0.88
+	var chest_material := StandardMaterial3D.new()
+	chest_material.albedo_color = Color(0.34, 0.36, 0.40)
+	chest_material.roughness = 0.95
+
+	body_visual = MeshInstance3D.new()
+	body_visual.name = "AvatarTorso"
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.29
+	torso.height = 0.92
+	body_visual.mesh = torso
+	body_visual.material_override = body_material
+	body_visual.position = Vector3(0.0, 0.92, 0.0)
+	add_child(body_visual)
+
+	chest_patch = MeshInstance3D.new()
+	chest_patch.name = "ChestPlate"
+	var chest := SphereMesh.new()
+	chest.radius = 0.25
+	chest.height = 0.68
+	chest_patch.mesh = chest
+	chest_patch.scale = Vector3(0.86, 1.0, 0.30)
+	chest_patch.material_override = chest_material
+	chest_patch.position = Vector3(0.0, 0.94, -0.205)
+	add_child(chest_patch)
+
+	left_arm_visual = _make_arm(body_material, "LeftArm")
+	right_arm_visual = _make_arm(body_material, "RightArm")
+
+	# Face details are attached to the head so they follow headset rotation.
+	var face_white := StandardMaterial3D.new()
+	face_white.albedo_color = Color(0.78, 0.80, 0.82)
+	var eye_dark := StandardMaterial3D.new()
+	eye_dark.albedo_color = Color(0.012, 0.015, 0.02)
+	var muzzle := MeshInstance3D.new()
+	muzzle.name = "Muzzle"
+	var muzzle_mesh := SphereMesh.new()
+	muzzle_mesh.radius = 0.105
+	muzzle_mesh.height = 0.13
+	muzzle.mesh = muzzle_mesh
+	muzzle.scale = Vector3(1.2, 0.8, 0.55)
+	muzzle.position = Vector3(0.0, -0.065, -0.165)
+	muzzle.material_override = face_white
+	head_visual.add_child(muzzle)
+
+	for side in [-1.0, 1.0]:
+		var eye_socket := MeshInstance3D.new()
+		eye_socket.name = "EyeSocket"
+		var socket_mesh := SphereMesh.new()
+		socket_mesh.radius = 0.060
+		socket_mesh.height = 0.12
+		eye_socket.mesh = socket_mesh
+		eye_socket.scale = Vector3(1.0, 1.0, 0.42)
+		eye_socket.position = Vector3(side * 0.075, 0.045, -0.158)
+		eye_socket.material_override = face_white
+		head_visual.add_child(eye_socket)
+
+		var eye := MeshInstance3D.new()
+		eye.name = "Eye"
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.038
+		eye_mesh.height = 0.076
+		eye.mesh = eye_mesh
+		eye.scale = Vector3(1.0, 1.0, 0.45)
+		eye.position = Vector3(side * 0.075, 0.045, -0.185)
+		eye.material_override = eye_dark
+		head_visual.add_child(eye)
+
+
+func _make_arm(material: StandardMaterial3D, arm_name: String) -> MeshInstance3D:
+	var arm := MeshInstance3D.new()
+	arm.name = arm_name
+	var arm_mesh := CapsuleMesh.new()
+	arm_mesh.radius = 0.105
+	arm_mesh.height = 0.72
+	arm.mesh = arm_mesh
+	arm.material_override = material
+	add_child(arm)
+	return arm
+
+
+func _update_avatar_arms() -> void:
+	if not is_instance_valid(left_arm_visual) or not is_instance_valid(right_arm_visual):
+		return
+	var left_shoulder := global_position + global_basis * Vector3(-0.25, 1.18, 0.0)
+	var right_shoulder := global_position + global_basis * Vector3(0.25, 1.18, 0.0)
+	var left_target := left_controller.global_position if left_controller.get_has_tracking_data() else left_shoulder + global_basis * Vector3(-0.42, -0.38, -0.18)
+	var right_target := right_controller.global_position if right_controller.get_has_tracking_data() else right_shoulder + global_basis * Vector3(0.42, -0.38, -0.18)
+	_position_arm(left_arm_visual, left_shoulder, left_target)
+	_position_arm(right_arm_visual, right_shoulder, right_target)
+
+
+func _position_arm(arm: MeshInstance3D, shoulder: Vector3, hand_position: Vector3) -> void:
+	var midpoint := (shoulder + hand_position) * 0.5
+	var direction := hand_position - shoulder
+	arm.global_position = midpoint
+	if direction.length() > 0.01:
+		arm.quaternion = Quaternion(Vector3.UP, direction.normalized())
+	var capsule := arm.mesh as CapsuleMesh
+	capsule.height = maxf(0.22, direction.length() + 0.20)
+
+
+func _build_hand_visual(controller: XRController3D, hand_color: Color) -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = hand_color
-	material.metallic = 0.08
-	material.roughness = 0.35
-	material.emission_enabled = true
-	material.emission = hand_color
-	material.emission_energy_multiplier = 0.35
-	hand_mesh.material_override = material
-	controller.add_child(hand_mesh)
-	return controller
+	material.roughness = 0.82
+	var palm := MeshInstance3D.new()
+	palm.name = "HandPalm"
+	var palm_mesh := SphereMesh.new()
+	palm_mesh.radius = 0.075
+	palm_mesh.height = 0.11
+	palm.mesh = palm_mesh
+	palm.scale = Vector3(1.0, 0.78, 0.48)
+	palm.material_override = material
+	controller.add_child(palm)
+	for finger_index in range(3):
+		var finger := MeshInstance3D.new()
+		finger.name = "Finger" + str(finger_index + 1)
+		var finger_mesh := CapsuleMesh.new()
+		finger_mesh.radius = 0.022
+		finger_mesh.height = 0.095
+		finger.mesh = finger_mesh
+		finger.material_override = material
+		finger.position = Vector3((float(finger_index) - 1.0) * 0.045, -0.058, -0.005)
+		finger.rotation.x = deg_to_rad(-18.0)
+		controller.add_child(finger)
 
 
 func _on_hand_tracking_changed(is_tracking: bool, hand_name: String) -> void:
