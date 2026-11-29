@@ -41,6 +41,9 @@ activity = next((a for a in activities if a.get(A("name"), "").endswith("GodotAp
 activity.set(A("screenOrientation"), "landscape")
 activity.set(A("exported"), "true")
 upsert_meta(activity, "com.oculus.vr.focusaware", "true")
+for item in activity.findall("meta-data"):
+    if item.get(A("name")) == "com.oculus.vr.focusaware":
+        item.set(A("required"), "true")
 
 intent = None
 for candidate in activity.findall("intent-filter"):
