@@ -15,6 +15,12 @@ var jumpscare_active := false
 var world_environment: WorldEnvironment
 var control_panel: Node3D
 var blue_sky_enabled := false
+var player_placement_mode := false
+var placement_controller: XRController3D
+var placement_line: MeshInstance3D
+var placement_mesh: ImmediateMesh
+var placement_hit := Vector3.ZERO
+var npc_spawn_position := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -28,6 +34,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
+	_update_placement_line()
 	if jumpscare_active or not monster_mode or not is_instance_valid(npc_player):
 		return
 	if is_instance_valid(player):
@@ -43,7 +50,7 @@ func _tag_npc_player() -> void:
 	if caught_cooldown > 0.0 or not is_instance_valid(npc_player):
 		return
 	caught_cooldown = 2.0
-	npc_player.global_position = Vector3(7.0, 0.0, -9.0)
+	npc_player.global_position = npc_spawn_position
 	npc_player.velocity = Vector3.ZERO
 	print("HAUNTED TAG: NPC tagged. Respawning player model.")
 
@@ -268,13 +275,16 @@ func _create_control_panel() -> void:
 	post.material_override = _material(Color(0.10, 0.13, 0.17))
 	control_panel.add_child(post)
 
-	_add_control_button("Spawn Player", Vector3(-0.90, 0.0, 0.0), Color(0.12, 0.75, 0.24), "spawn_player")
-	_add_control_button("Remove Player", Vector3(-0.30, 0.0, 0.0), Color(0.85, 0.18, 0.16), "remove_player")
-	_add_control_button("Monster Mode", Vector3(0.30, 0.0, 0.0), Color(0.55, 0.08, 0.10), "monster_mode")
-	_add_control_button("Blue Sky", Vector3(0.90, 0.0, 0.0), Color(0.12, 0.48, 1.0), "sky")
+	_add_control_button("Spawn Player", Vector3(-1.15, 0.0, 0.0), Color(0.12, 0.75, 0.24), "spawn_player")
+	_add_control_button("Remove Player", Vector3(-0.69, 0.0, 0.0), Color(0.85, 0.18, 0.16), "remove_player")
+	_add_control_button("Monster Mode", Vector3(-0.23, 0.0, 0.0), Color(0.55, 0.08, 0.10), "monster_mode")
+	_add_control_button("Spawn Monster", Vector3(0.23, 0.0, 0.0), Color(0.65, 0.08, 0.08), "spawn_monster")
+	_add_control_button("Remove Monster", Vector3(0.69, 0.0, 0.0), Color(0.25, 0.06, 0.06), "remove_monster")
+	_add_control_button("Blue Sky", Vector3(1.15, 0.0, 0.0), Color(0.12, 0.48, 1.0), "sky")
 
 	player.left_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.left_controller))
 	player.right_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.right_controller))
+	_setup_placement_line()
 
 
 func _add_control_button(label_text: String, button_position: Vector3, button_color: Color, action: String) -> void:
@@ -321,20 +331,78 @@ func _on_controller_button_pressed(button_name: String, controller: XRController
 					_remove_player_model()
 				"monster_mode":
 					_toggle_monster_mode()
+				"spawn_monster":
+					_spawn_monster()
+				"remove_monster":
+					_remove_monster()
 				"sky":
 					_toggle_blue_sky()
 			return
+	if player_placement_mode and controller == placement_controller:
+		_place_player_model()
+
+
+func _setup_placement_line() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(player.right_controller):
+		return
+	placement_controller = player.right_controller
+	placement_mesh = ImmediateMesh.new()
+	placement_line = MeshInstance3D.new()
+	placement_line.name = "PlayerPlacementAimLine"
+	placement_line.mesh = placement_mesh
+	var line_material := StandardMaterial3D.new()
+	line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	line_material.albedo_color = Color(0.15, 0.9, 1.0)
+	line_material.emission_enabled = true
+	line_material.emission = Color(0.1, 0.8, 1.0)
+	line_material.emission_energy_multiplier = 1.5
+	placement_line.material_override = line_material
+	placement_controller.add_child(placement_line)
+	placement_line.visible = false
+
+
+func _update_placement_line() -> void:
+	if not player_placement_mode or not is_instance_valid(placement_controller) or not is_instance_valid(placement_line):
+		if is_instance_valid(placement_line):
+			placement_line.visible = false
+		return
+	var ray_start := placement_controller.global_position
+	var ray_end := ray_start + (-placement_controller.global_basis.z * 30.0)
+	var query := PhysicsRayQueryParameters3D.create(ray_start, ray_end, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var target := ray_end
+	if not hit.is_empty():
+		target = hit.position
+	placement_hit = target
+	var local_end := placement_controller.to_local(target)
+	placement_mesh.clear_surfaces()
+	placement_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	placement_mesh.surface_add_vertex(Vector3.ZERO)
+	placement_mesh.surface_add_vertex(local_end)
+	placement_mesh.surface_end()
+	placement_line.visible = true
+
+
+func _place_player_model() -> void:
+	if not player_placement_mode:
+		return
+	if is_instance_valid(npc_player):
+		npc_player.queue_free()
+	npc_player = CharacterBody3D.new()
+	npc_player.name = "StationaryPlayerModel"
+	npc_player.set_script(DUMMY_SCRIPT)
+	add_child(npc_player)
+	npc_spawn_position = placement_hit
+	npc_player.global_position = npc_spawn_position
+	player_placement_mode = false
+	if is_instance_valid(placement_line):
+		placement_line.visible = false
+	print("HAUNTED TAG: Stationary player placed at ", npc_spawn_position)
 
 
 func _spawn_player_model() -> void:
-	if is_instance_valid(npc_player):
-		return
-	npc_player = CharacterBody3D.new()
-	npc_player.name = "MovingPlayerModel"
-	npc_player.set_script(DUMMY_SCRIPT)
-	add_child(npc_player)
-	npc_player.global_position = Vector3(7.0, 0.0, -9.0)
-	print("HAUNTED TAG: Moving player model spawned.")
+	player_placement_mode = true
+	print("HAUNTED TAG: Aim with the right controller and press trigger to place the player.")
 
 
 func _remove_player_model() -> void:
