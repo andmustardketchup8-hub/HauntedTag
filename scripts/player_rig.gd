@@ -64,16 +64,15 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
+		# Gentle air drag prevents endless sideways bouncing without killing momentum.
+		velocity.x = move_toward(velocity.x, 0.0, 0.22 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 0.22 * delta)
 	else:
 		if velocity.y < 0.0:
 			velocity.y = 0.0
 		# Ground friction, while still allowing a hand push to launch the player.
 		velocity.x = move_toward(velocity.x, 0.0, 2.8 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 2.8 * delta)
-	else:
-		# Gentle air drag prevents endless sideways bouncing without killing momentum.
-		velocity.x = move_toward(velocity.x, 0.0, 0.22 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 0.22 * delta)
 
 	# Resolve both hand pushes before the normal capsule movement step.
 	_process_hand_push(left_controller, true, delta)
