@@ -214,7 +214,7 @@ func _activate_key(value: String) -> void:
 
 
 func _set_name_and_connect() -> void:
-	MultiplayerClient.set_name(typed_name)
+	MultiplayerClient.set_player_name(typed_name)
 	if not MultiplayerClient.connected:
 		MultiplayerClient.connect_server()
 
