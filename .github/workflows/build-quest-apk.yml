@@ -72,7 +72,7 @@ jobs:
           mkdir -p android/build
           cp -a "$RUNNER_TEMP/hauntedtag_android_template/." android/build/
           touch android/build/.gdignore
-          printf '%s\\n' '4.6.2.stable' > android/.build_version
+          printf '%s\n' '4.6.2.stable' > android/.build_version
           echo "Installed patched Godot 4.6.2 Gradle template into android/build."
           test -f android/build/build.gradle
           test -f android/build/src/main/AndroidManifest.xml
