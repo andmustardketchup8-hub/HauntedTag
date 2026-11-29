@@ -12,10 +12,11 @@ func _ready() -> void:
 	_setup_lighting()
 	_build_forest()
 	_spawn_player()
-	_spawn_computer()
 	MultiplayerClient.remote_player_joined.connect(_on_remote_player_joined)
 	MultiplayerClient.remote_player_left.connect(_on_remote_player_left)
 	MultiplayerClient.remote_pose_received.connect(_on_remote_pose)
+	# Join a public room automatically as soon as the game starts.
+	MultiplayerClient.connect_server()
 
 
 func _start_openxr() -> void:
@@ -149,13 +150,6 @@ func _spawn_player() -> void:
 	player.global_position = Vector3.ZERO
 
 
-func _spawn_computer() -> void:
-	var computer := Node3D.new()
-	computer.name = "ServerComputer"
-	computer.set_script(load("res://scripts/computer_station.gd"))
-	add_child(computer)
-
-
 func _on_remote_player_joined(player_id: String, player_name: String) -> void:
 	if remote_players.has(player_id):
 		return
@@ -195,7 +189,7 @@ func _on_remote_player_left(player_id: String) -> void:
 		remote_players.erase(player_id)
 
 
-func _on_remote_pose(player_id: String, _player_name: String, position: Vector3) -> void:
+func _on_remote_pose(player_id: String, player_name: String, position: Vector3) -> void:
 	if not remote_players.has(player_id):
-		_on_remote_player_joined(player_id, _player_name)
+		_on_remote_player_joined(player_id, player_name)
 	(remote_players[player_id] as Node3D).global_position = position
