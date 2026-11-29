@@ -203,10 +203,10 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 # The silhouette is intentionally distinct from the round-head/ball-hand look.
 func _build_avatar_body() -> void:
 	var body_material := StandardMaterial3D.new()
-	body_material.albedo_color = Color(0.075, 0.085, 0.11)
+	body_material.albedo_color = Color(0.075, 0.19, 0.27)
 	body_material.roughness = 0.88
 	var chest_material := StandardMaterial3D.new()
-	chest_material.albedo_color = Color(0.34, 0.36, 0.40)
+	chest_material.albedo_color = Color(0.20, 0.46, 0.56)
 	chest_material.roughness = 0.95
 
 	body_visual = MeshInstance3D.new()
@@ -250,27 +250,29 @@ func _build_avatar_body() -> void:
 	head_visual.add_child(muzzle)
 
 	for side in [-1.0, 1.0]:
-		var eye_socket := MeshInstance3D.new()
-		eye_socket.name = "EyeSocket"
-		var socket_mesh := SphereMesh.new()
-		socket_mesh.radius = 0.060
-		socket_mesh.height = 0.12
-		eye_socket.mesh = socket_mesh
-		eye_socket.scale = Vector3(1.0, 1.0, 0.42)
-		eye_socket.position = Vector3(side * 0.075, 0.045, -0.158)
-		eye_socket.material_override = face_white
-		head_visual.add_child(eye_socket)
+		# White eyeballs sit on the front surface of the head; small dark pupils
+		# are offset forward so they remain clearly visible in the mirror.
+		var eyeball := MeshInstance3D.new()
+		eyeball.name = "Eyeball"
+		var eyeball_mesh := SphereMesh.new()
+		eyeball_mesh.radius = 0.052
+		eyeball_mesh.height = 0.094
+		eyeball.mesh = eyeball_mesh
+		eyeball.scale = Vector3(1.0, 1.0, 0.55)
+		eyeball.position = Vector3(side * 0.078, 0.045, -0.155)
+		eyeball.material_override = face_white
+		head_visual.add_child(eyeball)
 
-		var eye := MeshInstance3D.new()
-		eye.name = "Eye"
-		var eye_mesh := SphereMesh.new()
-		eye_mesh.radius = 0.038
-		eye_mesh.height = 0.076
-		eye.mesh = eye_mesh
-		eye.scale = Vector3(1.0, 1.0, 0.45)
-		eye.position = Vector3(side * 0.075, 0.045, -0.185)
-		eye.material_override = eye_dark
-		head_visual.add_child(eye)
+		var pupil := MeshInstance3D.new()
+		pupil.name = "Pupil"
+		var pupil_mesh := SphereMesh.new()
+		pupil_mesh.radius = 0.024
+		pupil_mesh.height = 0.048
+		pupil.mesh = pupil_mesh
+		pupil.scale = Vector3(1.0, 1.0, 0.55)
+		pupil.position = Vector3(side * 0.078, 0.045, -0.207)
+		pupil.material_override = eye_dark
+		head_visual.add_child(pupil)
 
 
 func _make_arm(material: StandardMaterial3D, arm_name: String) -> MeshInstance3D:
