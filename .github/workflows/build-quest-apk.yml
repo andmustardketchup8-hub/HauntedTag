@@ -83,8 +83,16 @@ jobs:
           mkdir -p build
           godot --headless --path . --editor --quit --verbose
           python3 scripts/patch_meta_manifest.py android/build
+          # Use the patched project template; Godot otherwise regenerates from its stock template ZIP.
+          (cd android/build && zip -qr ../hauntedtag_android_source.zip .)
+          test -s android/hauntedtag_android_source.zip
           godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk --verbose
           test -s build/HAUNTED_TAG_Quest3.apk
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump xmltree build/HAUNTED_TAG_Quest3.apk AndroidManifest.xml > build/manifest_dump.txt
+          grep -q 'com.oculus.intent.category.VR' build/manifest_dump.txt
+          grep -q 'com.oculus.vr.focusaware' build/manifest_dump.txt
+          grep -q 'landscape' build/manifest_dump.txt
+          grep -q 'debuggable' build/manifest_dump.txt
 
       - name: Check whether Meta release signing is configured
         id: release_key
