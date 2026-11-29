@@ -82,8 +82,33 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
           mkdir -p build
           godot --headless --path . --editor --quit --verbose
+          python3 scripts/patch_meta_manifest.py android/build
           godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk --verbose
           test -s build/HAUNTED_TAG_Quest3.apk
+
+      - name: Build Meta release APK (requires release signing secrets)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hauntedtag-release.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/hauntedtag-release.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$ANDROID_KEY_ALIAS"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$ANDROID_KEY_PASSWORD"
+          godot --headless --path . --export-release "Quest 3 APK" build/HAUNTED_TAG_Quest3_Release.apk --verbose
+          test -s build/HAUNTED_TAG_Quest3_Release.apk
+          apksigner verify --verbose build/HAUNTED_TAG_Quest3_Release.apk
+
+      - name: Upload Meta release APK
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAUNTED_TAG_Meta_Release_APK
+          path: build/HAUNTED_TAG_Quest3_Release.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload Quest APK
         uses: actions/upload-artifact@v4
