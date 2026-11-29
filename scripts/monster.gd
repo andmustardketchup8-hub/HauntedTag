@@ -1,7 +1,8 @@
 extends CharacterBody3D
 
 @export var target: Node3D
-@export var chase_speed := 1.75
+@export var chase_speed := 2.65
+@export var chase_acceleration := 5.5
 const GRAVITY := 9.8
 
 
@@ -65,8 +66,8 @@ func _physics_process(delta: float) -> void:
 	to_player.y = 0.0
 	if to_player.length() > 0.9:
 		var direction := to_player.normalized()
-		velocity.x = direction.x * chase_speed
-		velocity.z = direction.z * chase_speed
+		velocity.x = move_toward(velocity.x, direction.x * chase_speed, chase_acceleration * delta)
+		velocity.z = move_toward(velocity.z, direction.z * chase_speed, chase_acceleration * delta)
 		look_at(Vector3(target.global_position.x, global_position.y, target.global_position.z), Vector3.UP)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, chase_speed * 3.0 * delta)
