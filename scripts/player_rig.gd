@@ -25,6 +25,10 @@ var hand_collision_shape: SphereShape3D
 var head_visual: MeshInstance3D
 var player_name_label: Label3D
 var monster_eyes: Array[MeshInstance3D] = []
+var desktop_mode := false
+const DESKTOP_MOVE_SPEED := 5.0
+const DESKTOP_MOUSE_SENSITIVITY := 0.0025
+var desktop_pitch := 0.0
 
 
 func _ready() -> void:
@@ -79,11 +83,32 @@ func _ready() -> void:
 	player_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(player_name_label)
 
+	var xr_interface := XRServer.find_interface("OpenXR")
+	desktop_mode = xr_interface == null or not xr_interface.is_initialized()
+	if desktop_mode:
+		head.position = Vector3(0.0, 1.6, 0.0)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		print("HAUNTED TAG: Desktop controls enabled (WASD + mouse).")
+
 	hand_collision_shape = SphereShape3D.new()
 	hand_collision_shape.radius = HAND_RADIUS
 	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.025, 0.12, 0.95))
 	right_controller = _create_hand("RightBallHand", &"right_hand", Color(0.025, 0.12, 0.95))
 	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not desktop_mode:
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * DESKTOP_MOUSE_SENSITIVITY)
+		desktop_pitch = clampf(desktop_pitch - event.relative.y * DESKTOP_MOUSE_SENSITIVITY, deg_to_rad(-80.0), deg_to_rad(80.0))
+		head.rotation.x = desktop_pitch
 
 
 func _process(_delta: float) -> void:
@@ -94,6 +119,9 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if desktop_mode:
+		_desktop_move(delta)
+		return
 	_center_body_under_head()
 
 	if not is_on_floor():
@@ -115,6 +143,28 @@ func _physics_process(delta: float) -> void:
 	velocity.x = clampf(velocity.x, -MAX_HORIZONTAL_SPEED, MAX_HORIZONTAL_SPEED)
 	velocity.z = clampf(velocity.z, -MAX_HORIZONTAL_SPEED, MAX_HORIZONTAL_SPEED)
 	velocity.y = clampf(velocity.y, -MAX_VERTICAL_SPEED, MAX_VERTICAL_SPEED)
+	move_and_slide()
+
+
+func _desktop_move(delta: float) -> void:
+	var input_dir := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		input_dir.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		input_dir.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		input_dir.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		input_dir.x += 1.0
+	var direction := (global_basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	velocity.x = direction.x * DESKTOP_MOVE_SPEED
+	velocity.z = direction.z * DESKTOP_MOVE_SPEED
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	else:
+		velocity.y = 0.0
+		if Input.is_key_pressed(KEY_SPACE):
+			velocity.y = 4.2
 	move_and_slide()
 
 
