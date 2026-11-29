@@ -2,9 +2,12 @@ extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player_rig.gd")
 const MONSTER_SCRIPT = preload("res://scripts/monster.gd")
+const DUMMY_SCRIPT = preload("res://scripts/player_dummy.gd")
 
 var player: CharacterBody3D
 var monster: CharacterBody3D
+var npc_player: CharacterBody3D
+var monster_mode := false
 var respawn_point := Vector3(0.0, 0.0, 0.0)
 var monster_start := Vector3(0.0, 0.0, -16.0)
 var caught_cooldown := 0.0
@@ -25,16 +28,24 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if caught_cooldown > 0.0:
 		caught_cooldown -= delta
+	if jumpscare_active or not monster_mode or not is_instance_valid(npc_player):
 		return
-	if jumpscare_active:
-		return
-	if is_instance_valid(player) and is_instance_valid(monster):
+	if is_instance_valid(player):
 		var distance := Vector2(
-			player.global_position.x - monster.global_position.x,
-			player.global_position.z - monster.global_position.z
+			player.global_position.x - npc_player.global_position.x,
+			player.global_position.z - npc_player.global_position.z
 		).length()
-		if distance < 1.35:
-			_begin_jumpscare()
+		if distance < 1.25:
+			_tag_npc_player()
+
+
+func _tag_npc_player() -> void:
+	if caught_cooldown > 0.0 or not is_instance_valid(npc_player):
+		return
+	caught_cooldown = 2.0
+	npc_player.global_position = Vector3(7.0, 0.0, -9.0)
+	npc_player.velocity = Vector3.ZERO
+	print("HAUNTED TAG: NPC tagged. Respawning player model.")
 
 
 func _begin_jumpscare() -> void:
@@ -241,16 +252,26 @@ func _remove_monster() -> void:
 
 
 func _create_control_panel() -> void:
-	# A small panel floats in front of the headset. Touch a button with either
-	# controller and press its trigger to activate it.
+	# Fixed map kiosk: players walk over to it instead of having UI in their face.
 	control_panel = Node3D.new()
-	control_panel.name = "TestControls"
-	player.head.add_child(control_panel)
-	control_panel.position = Vector3(0.0, -0.12, -1.25)
+	control_panel.name = "ForestControlKiosk"
+	control_panel.position = Vector3(0.0, 1.25, -5.0)
+	add_child(control_panel)
 
-	_add_control_button("Spawn Monster", Vector3(-0.42, 0.12, 0.0), Color(0.12, 0.75, 0.24), "spawn")
-	_add_control_button("Remove Monster", Vector3(0.0, 0.12, 0.0), Color(0.85, 0.18, 0.16), "remove")
-	_add_control_button("Blue Sky", Vector3(0.42, 0.12, 0.0), Color(0.12, 0.48, 1.0), "sky")
+	var post := MeshInstance3D.new()
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.12
+	post_mesh.bottom_radius = 0.18
+	post_mesh.height = 1.0
+	post.mesh = post_mesh
+	post.position.y = -0.62
+	post.material_override = _material(Color(0.10, 0.13, 0.17))
+	control_panel.add_child(post)
+
+	_add_control_button("Spawn Player", Vector3(-0.90, 0.0, 0.0), Color(0.12, 0.75, 0.24), "spawn_player")
+	_add_control_button("Remove Player", Vector3(-0.30, 0.0, 0.0), Color(0.85, 0.18, 0.16), "remove_player")
+	_add_control_button("Monster Mode", Vector3(0.30, 0.0, 0.0), Color(0.55, 0.08, 0.10), "monster_mode")
+	_add_control_button("Blue Sky", Vector3(0.90, 0.0, 0.0), Color(0.12, 0.48, 1.0), "sky")
 
 	player.left_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.left_controller))
 	player.right_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.right_controller))
@@ -265,24 +286,24 @@ func _add_control_button(label_text: String, button_position: Vector3, button_co
 
 	var visual := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
-	sphere.radius = 0.105
-	sphere.height = 0.21
+	sphere.radius = 0.16
+	sphere.height = 0.32
 	visual.mesh = sphere
 	var material := StandardMaterial3D.new()
 	material.albedo_color = button_color
 	material.emission_enabled = true
 	material.emission = button_color
-	material.emission_energy_multiplier = 0.45
+	material.emission_energy_multiplier = 0.55
 	visual.material_override = material
 	button.add_child(visual)
 
 	var label := Label3D.new()
 	label.text = label_text
-	label.font_size = 28
+	label.font_size = 25
 	label.outline_size = 7
-	label.pixel_size = 0.0025
+	label.pixel_size = 0.0028
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position = Vector3(0.0, 0.19, 0.0)
+	label.position = Vector3(0.0, 0.28, 0.0)
 	button.add_child(label)
 
 
@@ -292,15 +313,41 @@ func _on_controller_button_pressed(button_name: String, controller: XRController
 	if not is_instance_valid(control_panel) or not is_instance_valid(controller):
 		return
 	for button in control_panel.get_children():
-		if controller.global_position.distance_to(button.global_position) <= 0.24:
+		if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 0.32:
 			match String(button.get_meta("action", "")):
-				"spawn":
-					_spawn_monster()
-				"remove":
-					_remove_monster()
+				"spawn_player":
+					_spawn_player_model()
+				"remove_player":
+					_remove_player_model()
+				"monster_mode":
+					_toggle_monster_mode()
 				"sky":
 					_toggle_blue_sky()
 			return
+
+
+func _spawn_player_model() -> void:
+	if is_instance_valid(npc_player):
+		return
+	npc_player = CharacterBody3D.new()
+	npc_player.name = "MovingPlayerModel"
+	npc_player.set_script(DUMMY_SCRIPT)
+	add_child(npc_player)
+	npc_player.global_position = Vector3(7.0, 0.0, -9.0)
+	print("HAUNTED TAG: Moving player model spawned.")
+
+
+func _remove_player_model() -> void:
+	if is_instance_valid(npc_player):
+		npc_player.queue_free()
+	npc_player = null
+
+
+func _toggle_monster_mode() -> void:
+	monster_mode = not monster_mode
+	if is_instance_valid(player) and player.has_method("set_monster_mode"):
+		player.set_monster_mode(monster_mode)
+	print("HAUNTED TAG: Monster mode ", "ON" if monster_mode else "OFF")
 
 
 func _toggle_blue_sky() -> void:
