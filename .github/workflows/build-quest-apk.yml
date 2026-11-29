@@ -86,8 +86,21 @@ jobs:
           godot --headless --path . --export-debug "Quest 3 APK" build/HAUNTED_TAG_Quest3.apk --verbose
           test -s build/HAUNTED_TAG_Quest3.apk
 
+      - name: Check whether Meta release signing is configured
+        id: release_key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build Meta release APK (requires release signing secrets)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        if: steps.release_key.outputs.ready == 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -102,7 +115,7 @@ jobs:
           apksigner verify --verbose build/HAUNTED_TAG_Quest3_Release.apk
 
       - name: Upload Meta release APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        if: steps.release_key.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: HAUNTED_TAG_Meta_Release_APK
