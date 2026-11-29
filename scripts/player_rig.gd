@@ -94,6 +94,15 @@ func _ready() -> void:
 	hand_collision_shape.radius = HAND_RADIUS
 	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.025, 0.12, 0.95))
 	right_controller = _create_hand("RightBallHand", &"right_hand", Color(0.025, 0.12, 0.95))
+
+	# Meta VRC.Quest.Input.4: keep rendering while unfocused, but hide tracked
+	# hands and stop all player movement/input until OpenXR focus returns.
+	if not desktop_mode and xr_interface != null:
+		xr_interface.session_visible.connect(_on_xr_session_not_focused)
+		xr_interface.session_synchronized.connect(_on_xr_session_not_focused)
+		xr_interface.session_focussed.connect(_on_xr_session_focused)
+		if int(xr_interface.get_session_state()) != 5:
+			_set_xr_focused(false)
 	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
 
 
@@ -199,6 +208,27 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 
 func _on_hand_tracking_changed(is_tracking: bool, hand_name: String) -> void:
 	print("HAUNTED TAG: ", hand_name, " tracking ", "ACTIVE" if is_tracking else "LOST")
+
+
+func _on_xr_session_not_focused() -> void:
+	_set_xr_focused(false)
+
+
+func _on_xr_session_focused() -> void:
+	_set_xr_focused(true)
+
+
+func _set_xr_focused(focused: bool) -> void:
+	# Do not pause the SceneTree: the XR compositor must continue rendering.
+	set_physics_process(focused)
+	set_process_input(focused)
+	set_process_unhandled_input(focused)
+	for controller in [left_controller, right_controller]:
+		if is_instance_valid(controller):
+			controller.visible = focused
+	if not focused:
+		left_has_previous = false
+		right_has_previous = false
 
 
 func _process_hand_push(controller: XRController3D, is_left: bool, delta: float) -> void:
