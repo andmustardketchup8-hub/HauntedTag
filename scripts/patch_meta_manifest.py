@@ -5,7 +5,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ANDROID = "http://schemas.android.com/apk/res/android"
+TOOLS = "http://schemas.android.com/tools"
 ET.register_namespace("android", ANDROID)
+ET.register_namespace("tools", TOOLS)
 A = lambda name: f"{{{ANDROID}}}{name}"
 
 root_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "android/build")
@@ -40,6 +42,10 @@ if not activities:
 activity = next((a for a in activities if a.get(A("name"), "").endswith("GodotApp")), activities[0])
 activity.set(A("screenOrientation"), "landscape")
 activity.set(A("exported"), "true")
+# Godot marks its activity as mergeOnlyAttributes in some templates. That prevents
+# child metadata and intent categories from reaching the final APK manifest.
+activity.attrib.pop(f"{{{TOOLS}}}node", None)
+activity.attrib.pop(f"{{{TOOLS}}}replace", None)
 upsert_meta(activity, "com.oculus.vr.focusaware", "true")
 for item in activity.findall("meta-data"):
     if item.get(A("name")) == "com.oculus.vr.focusaware":
