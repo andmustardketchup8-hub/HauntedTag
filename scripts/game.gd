@@ -9,6 +9,9 @@ var respawn_point := Vector3(0.0, 0.0, 0.0)
 var monster_start := Vector3(0.0, 0.0, -16.0)
 var caught_cooldown := 0.0
 var jumpscare_active := false
+var world_environment: WorldEnvironment
+var control_panel: Node3D
+var blue_sky_enabled := false
 
 
 func _ready() -> void:
@@ -16,7 +19,7 @@ func _ready() -> void:
 	_setup_lighting()
 	_build_forest()
 	_spawn_player()
-	_spawn_monster()
+	_create_control_panel()
 
 
 func _process(delta: float) -> void:
@@ -112,6 +115,7 @@ func _setup_lighting() -> void:
 	environment.fog_light_color = Color(0.045, 0.065, 0.085)
 	environment.fog_density = 0.012
 	world.environment = environment
+	world_environment = world
 	add_child(world)
 
 	var moon := DirectionalLight3D.new()
@@ -217,6 +221,8 @@ func _spawn_player() -> void:
 
 
 func _spawn_monster() -> void:
+	if is_instance_valid(monster):
+		return
 	monster = CharacterBody3D.new()
 	monster.name = "ForestMonster"
 	monster.set_script(MONSTER_SCRIPT)
@@ -227,9 +233,95 @@ func _spawn_monster() -> void:
 	print("HAUNTED TAG: Monster chase target assigned: ", player.name)
 
 
+func _remove_monster() -> void:
+	if is_instance_valid(monster):
+		monster.queue_free()
+	monster = null
+	print("HAUNTED TAG: Monster removed.")
+
+
+func _create_control_panel() -> void:
+	# A small panel floats in front of the headset. Touch a button with either
+	# controller and press its trigger to activate it.
+	control_panel = Node3D.new()
+	control_panel.name = "TestControls"
+	player.head.add_child(control_panel)
+	control_panel.position = Vector3(0.0, -0.12, -1.25)
+
+	_add_control_button("Spawn Monster", Vector3(-0.42, 0.12, 0.0), Color(0.12, 0.75, 0.24), "spawn")
+	_add_control_button("Remove Monster", Vector3(0.0, 0.12, 0.0), Color(0.85, 0.18, 0.16), "remove")
+	_add_control_button("Blue Sky", Vector3(0.42, 0.12, 0.0), Color(0.12, 0.48, 1.0), "sky")
+
+	player.left_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.left_controller))
+	player.right_controller.button_pressed.connect(_on_controller_button_pressed.bind(player.right_controller))
+
+
+func _add_control_button(label_text: String, button_position: Vector3, button_color: Color, action: String) -> void:
+	var button := Node3D.new()
+	button.name = action.capitalize() + "Button"
+	button.position = button_position
+	button.set_meta("action", action)
+	control_panel.add_child(button)
+
+	var visual := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.105
+	sphere.height = 0.21
+	visual.mesh = sphere
+	var material := StandardMaterial3D.new()
+	material.albedo_color = button_color
+	material.emission_enabled = true
+	material.emission = button_color
+	material.emission_energy_multiplier = 0.45
+	visual.material_override = material
+	button.add_child(visual)
+
+	var label := Label3D.new()
+	label.text = label_text
+	label.font_size = 28
+	label.outline_size = 7
+	label.pixel_size = 0.0025
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.position = Vector3(0.0, 0.19, 0.0)
+	button.add_child(label)
+
+
+func _on_controller_button_pressed(button_name: String, controller: XRController3D) -> void:
+	if not button_name.to_lower().contains("trigger"):
+		return
+	if not is_instance_valid(control_panel) or not is_instance_valid(controller):
+		return
+	for button in control_panel.get_children():
+		if controller.global_position.distance_to(button.global_position) <= 0.24:
+			match String(button.get_meta("action", "")):
+				"spawn":
+					_spawn_monster()
+				"remove":
+					_remove_monster()
+				"sky":
+					_toggle_blue_sky()
+			return
+
+
+func _toggle_blue_sky() -> void:
+	if not is_instance_valid(world_environment) or world_environment.environment == null:
+		return
+	blue_sky_enabled = not blue_sky_enabled
+	var environment := world_environment.environment
+	if blue_sky_enabled:
+		environment.background_color = Color(0.22, 0.58, 1.0)
+		environment.fog_light_color = Color(0.38, 0.68, 0.95)
+		environment.ambient_light_color = Color(0.55, 0.68, 0.88)
+	else:
+		environment.background_color = Color(0.006, 0.010, 0.020)
+		environment.fog_light_color = Color(0.045, 0.065, 0.085)
+		environment.ambient_light_color = Color(0.24, 0.29, 0.38)
+
+
 func _respawn_player() -> void:
 	caught_cooldown = 1.5
 	player.global_position = respawn_point
 	player.velocity = Vector3.ZERO
-	monster.global_position = monster_start
-	monster.velocity = Vector3.ZERO
+	if is_instance_valid(monster):
+		monster.global_position = monster_start
+		monster.velocity = Vector3.ZERO
