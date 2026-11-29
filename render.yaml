@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: haunted-tag-multiplayer
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    plan: starter
+    envVars:
+      - key: NODE_VERSION
+        value: 20
