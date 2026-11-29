@@ -97,30 +97,30 @@ func _build_computer() -> void:
 	_add_solid_box("MonitorStand", Vector3(0.14, 0.42, 0.14), Vector3(0, 1.18, -0.20), Color(0.08, 0.09, 0.10))
 	var screen := Label3D.new()
 	screen.name = "ComputerScreen"
-	screen.font_size = 30
-	screen.pixel_size = 0.004
+	screen.font_size = 20
+	screen.pixel_size = 0.001
 	screen.position = Vector3(0, 1.56, -0.142)
 	screen.modulate = Color(0.25, 1.0, 0.65)
 	screen.no_depth_test = true
 	add_child(screen)
 	screen_label = screen
-	_add_solid_box("KeyboardBase", Vector3(1.12, 0.06, 0.42), Vector3(0, 1.02, 0.20), Color(0.035, 0.045, 0.055))
+	_add_solid_box("KeyboardBase", Vector3(2.0, 0.06, 0.58), Vector3(0, 1.02, 0.20), Color(0.035, 0.045, 0.055))
 
 	var rows := ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
 	for row in range(rows.size()):
 		var row_text: String = rows[row]
 		for col in range(row_text.length()):
 			var x := (float(col) - float(row_text.length() - 1) / 2.0) * 0.105
-			var z := 0.08 + float(row) * 0.105
+			var z := 0.02 + float(row) * 0.105
 			_add_key(row_text.substr(col, 1), Vector3(x, 1.085, z))
-	_add_key("SPACE", Vector3(-0.10, 1.085, 0.42), Vector3(0.40, 0.055, 0.09))
-	_add_key("BACK", Vector3(0.43, 1.085, 0.08), Vector3(0.16, 0.055, 0.09))
-	_add_key("ENTER", Vector3(0.43, 1.085, 0.29), Vector3(0.16, 0.055, 0.09))
-	_add_key("NAME", Vector3(-0.83, 1.085, 0.10), Vector3(0.20, 0.055, 0.12))
-	_add_key("CODE", Vector3(-0.83, 1.085, 0.30), Vector3(0.20, 0.055, 0.12))
-	_add_key("PUBLIC", Vector3(0.83, 1.085, 0.10), Vector3(0.22, 0.055, 0.12))
-	_add_key("CREATE", Vector3(0.83, 1.085, 0.30), Vector3(0.22, 0.055, 0.12))
-	_add_key("JOIN", Vector3(0.83, 1.085, 0.48), Vector3(0.22, 0.055, 0.12))
+	_add_key("SPACE", Vector3(-0.10, 1.085, 0.40), Vector3(0.40, 0.055, 0.09))
+	_add_key("BACK", Vector3(0.43, 1.085, 0.02), Vector3(0.16, 0.055, 0.09))
+	_add_key("ENTER", Vector3(0.43, 1.085, 0.23), Vector3(0.16, 0.055, 0.09))
+	_add_key("NAME", Vector3(-0.82, 1.085, 0.02), Vector3(0.20, 0.055, 0.12))
+	_add_key("CODE", Vector3(-0.82, 1.085, 0.23), Vector3(0.20, 0.055, 0.12))
+	_add_key("PUBLIC", Vector3(0.82, 1.085, 0.02), Vector3(0.22, 0.055, 0.12))
+	_add_key("CREATE", Vector3(0.82, 1.085, 0.23), Vector3(0.22, 0.055, 0.12))
+	_add_key("JOIN", Vector3(0.82, 1.085, 0.40), Vector3(0.22, 0.055, 0.12))
 
 
 func _add_solid_box(node_name: String, size: Vector3, local_position: Vector3, color: Color) -> StaticBody3D:
@@ -237,15 +237,14 @@ func _refresh_screen() -> void:
 	if not is_instance_valid(screen_label):
 		return
 	var state := "ONLINE" if MultiplayerClient.connected else "OFFLINE"
-	var mode := "PRIVATE CODE" if code_entry_mode else "PLAYER NAME"
-	screen_label.text = "HAUNTED TAG  //  SERVER COMPUTER\n"
-	screen_label.text += "Connection: " + state + "  |  " + status_text + "\n"
-	screen_label.text += mode + ": " + (typed_code if code_entry_mode else typed_name) + "_\n\n"
-	screen_label.text += "Use the physical keys with a controller trigger.\n"
-	screen_label.text += "NAME / CODE select input  |  BACK deletes  |  ENTER connects\n"
-	screen_label.text += "PUBLIC joins a public room  |  CREATE makes a private room\n"
-	screen_label.text += "Type a room code, then press JOIN."
-
+	var entry := typed_code if code_entry_mode else typed_name
+	screen_label.text = "HAUNTED TAG\\n"
+	screen_label.text += "SERVER: " + state + "\\n"
+	screen_label.text += "NAME: " + typed_name + "\\n"
+	screen_label.text += "CODE: " + (typed_code if typed_code != "" else "-") + "\\n"
+	screen_label.text += "[NAME] [CODE]\\n"
+	screen_label.text += "[PUBLIC] [CREATE] [JOIN]\\n"
+	screen_label.text += status_text
 
 func _on_status(message: String) -> void:
 	status_text = message
