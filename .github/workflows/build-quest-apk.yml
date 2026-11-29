@@ -111,8 +111,15 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          godot --headless --path . --editor --quit
-          godot --headless --path . --export-release "Windows Desktop" build/HAUNTED_TAG_Windows.exe
+          $godot = Get-ChildItem (Join-Path $env:USERPROFILE "godot") -Filter "*_console.exe" | Select-Object -First 1
+          if ($null -eq $godot) { throw "Godot console executable was not found." }
+          Write-Host "Using Godot: $($godot.FullName)"
+          & $godot.FullName --headless --path . --editor --quit --verbose
+          if ($LASTEXITCODE -ne 0) { throw "Godot project import failed with exit code $LASTEXITCODE." }
+          & $godot.FullName --headless --path . --export-release "Windows Desktop" build/HAUNTED_TAG_Windows.exe --verbose
+          $exportExit = $LASTEXITCODE
+          Get-ChildItem -Recurse build | Format-Table FullName,Length
+          if ($exportExit -ne 0) { throw "Windows export failed with exit code $exportExit." }
           if (!(Test-Path build/HAUNTED_TAG_Windows.exe) -or (Get-Item build/HAUNTED_TAG_Windows.exe).Length -le 0) {
             throw "Windows executable was not created or is empty."
           }
