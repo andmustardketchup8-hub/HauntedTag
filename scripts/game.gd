@@ -212,6 +212,7 @@ func _spawn_player() -> void:
 	player.name = "PlayerRig"
 	player.set_script(PLAYER_SCRIPT)
 	add_child(player)
+	player.add_to_group("player")
 	player.global_position = respawn_point
 
 
@@ -221,7 +222,9 @@ func _spawn_monster() -> void:
 	monster.set_script(MONSTER_SCRIPT)
 	add_child(monster)
 	monster.global_position = monster_start
-	monster.set("target", player)
+	monster.target = player
+	monster.set_physics_process(true)
+	print("HAUNTED TAG: Monster chase target assigned: ", player.name)
 
 
 func _respawn_player() -> void:
