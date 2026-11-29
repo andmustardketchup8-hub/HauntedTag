@@ -106,31 +106,23 @@ jobs:
           version: "4.6.2"
           use-dotnet: false
           include-templates: true
+          cache: false
 
       - name: Validate project and export Windows game
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          $godot = Get-ChildItem (Join-Path $env:USERPROFILE "godot") -Filter "Godot_v4.6.2-stable_win64.exe" | Select-Object -First 1
-          if ($null -eq $godot) { throw "Godot executable was not found in the setup directory." }
-          Write-Host "Using Godot: $($godot.FullName)"
-          & $godot.FullName --version
-          if ($LASTEXITCODE -ne 0) { throw "Godot could not start." }
-          & $godot.FullName --headless --path . --editor --quit --verbose --log-file build/godot-import.log
+          $godot = Get-ChildItem (Join-Path $env:USERPROFILE "godot") -Filter "*_console.exe" | Select-Object -First 1
+          if ($null -eq $godot) { throw "Godot console executable was not found after a fresh install." }
+          Write-Host "Using Godot console: $($godot.FullName)"
+          & $godot.FullName --headless --path . --editor --quit --verbose
           $importExit = $LASTEXITCODE
-          if ($importExit -ne 0) {
-            if (Test-Path build/godot-import.log) { Get-Content build/godot-import.log -Tail 100 }
-            throw "Godot project import failed with exit code $importExit."
-          }
-          & $godot.FullName --headless --path . --export-release "Windows Desktop" build/HAUNTED_TAG_Windows.exe --verbose --log-file build/godot-export.log
+          if ($importExit -ne 0) { throw "Godot project import failed with exit code $importExit." }
+          & $godot.FullName --headless --path . --export-release "Windows Desktop" build/HAUNTED_TAG_Windows.exe --verbose
           $exportExit = $LASTEXITCODE
           Get-ChildItem -Recurse build | Format-Table FullName,Length
-          if ($exportExit -ne 0) {
-            if (Test-Path build/godot-export.log) { Get-Content build/godot-export.log -Tail 150 }
-            throw "Windows export failed with exit code $exportExit."
-          }
+          if ($exportExit -ne 0) { throw "Windows export failed with exit code $exportExit." }
           if (!(Test-Path build/HAUNTED_TAG_Windows.exe) -or (Get-Item build/HAUNTED_TAG_Windows.exe).Length -le 0) {
-            if (Test-Path build/godot-export.log) { Get-Content build/godot-export.log -Tail 150 }
             throw "Windows executable was not created or is empty."
           }
           if (!(Test-Path build/HAUNTED_TAG_Windows.pck) -or (Get-Item build/HAUNTED_TAG_Windows.pck).Length -le 0) {
