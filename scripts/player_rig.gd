@@ -4,13 +4,13 @@ extends CharacterBody3D
 # XRController3D grip poses remain directly driven by OpenXR; the player rig
 # moves around planted hands, rather than animating hands independently.
 const GRAVITY := 9.8
-const HAND_RADIUS := 0.14
-const MAX_HAND_STEP := 0.55
-const MAX_PUSH_DISTANCE := 0.24
-const MAX_HORIZONTAL_SPEED := 8.5
-const MAX_VERTICAL_SPEED := 7.0
-const PUSH_VELOCITY_BLEND := 0.32
-const JUMP_PUSH_THRESHOLD := 0.035
+const HAND_RADIUS := 0.17
+const MAX_HAND_STEP := 0.90
+const MAX_PUSH_DISTANCE := 0.20
+const MAX_HORIZONTAL_SPEED := 6.0
+const MAX_VERTICAL_SPEED := 4.5
+const PUSH_VELOCITY_BLEND := 0.24
+const JUMP_PUSH_THRESHOLD := 0.095
 
 var xr_origin: XROrigin3D
 var head: XRCamera3D
@@ -68,8 +68,12 @@ func _physics_process(delta: float) -> void:
 		if velocity.y < 0.0:
 			velocity.y = 0.0
 		# Ground friction, while still allowing a hand push to launch the player.
-		velocity.x = move_toward(velocity.x, 0.0, 1.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 1.0 * delta)
+		velocity.x = move_toward(velocity.x, 0.0, 2.8 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 2.8 * delta)
+	else:
+		# Gentle air drag prevents endless sideways bouncing without killing momentum.
+		velocity.x = move_toward(velocity.x, 0.0, 0.22 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 0.22 * delta)
 
 	# Resolve both hand pushes before the normal capsule movement step.
 	_process_hand_push(left_controller, true, delta)
@@ -140,7 +144,7 @@ func _process_hand_push(controller: XRController3D, is_left: bool, delta: float)
 					velocity += actual_push / delta * PUSH_VELOCITY_BLEND
 					# Pushing down against the floor creates an upward launch.
 					if actual_push.y > JUMP_PUSH_THRESHOLD:
-						velocity.y = maxf(velocity.y, minf(actual_push.y / delta * 0.55, MAX_VERTICAL_SPEED))
+						velocity.y = maxf(velocity.y, minf(actual_push.y / delta * 0.22, 2.2))
 
 	# Character movement shifts the XR origin and both tracked hand world positions.
 	# Store the post-correction position to keep a planted hand stable next frame.
