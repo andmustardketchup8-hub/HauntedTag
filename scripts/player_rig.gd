@@ -59,9 +59,13 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	var controller := XRController3D.new()
 	controller.name = hand_name
 	controller.tracker = tracker_name
-	controller.pose = &"default_pose"
-	controller.position = Vector3(-0.24 if tracker_name == &"left_hand" else 0.24, 1.15, -0.35)
+	# OpenXR exposes controller positions through the standard grip pose.
+	# "default_pose" is not a standard controller pose and can leave the
+	# visual hands stuck at their initial positions on Quest.
+	controller.pose = &"grip"
+	controller.show_when_tracked = true
 	xr_origin.add_child(controller)
+	controller.tracking_changed.connect(_on_hand_tracking_changed.bind(hand_name))
 
 	var hand_mesh := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -95,8 +99,20 @@ func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color
 	return controller
 
 
+func _on_hand_tracking_changed(is_tracking: bool, hand_name: String) -> void:
+	print("HAUNTED TAG: ", hand_name, " tracking ", "started" if is_tracking else "stopped")
+
+
 func _apply_hand_push(controller: XRController3D, contact_area: Area3D, is_left: bool) -> void:
 	if controller == null or contact_area == null:
+		return
+
+	# Never use an untracked controller's fallback transform for locomotion.
+	if not controller.get_has_tracking_data():
+		if is_left:
+			left_has_previous = false
+		else:
+			right_has_previous = false
 		return
 
 	var current_position := controller.global_position
