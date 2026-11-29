@@ -80,14 +80,28 @@ with tempfile.TemporaryDirectory(prefix="hauntedtag-apk-") as tmp:
         "--ks-key-alias", key_alias, "--out", str(apk), str(aligned)
     ], check=True)
 
-# Verify the final, signed APK's decoded manifest (not the template).
-dump = subprocess.run([str(build_tools / "aapt"), "dump", "xmltree", str(apk), "AndroidManifest.xml"],
-                      check=True, capture_output=True, text=True).stdout
+# Decode the final signed APK again and verify exact XML attributes.
+verify_root = Path(tmp) / "verify"
+subprocess.run(["apktool", "d", "-f", "-o", str(verify_root), str(apk)], check=True,
+               stdout=subprocess.DEVNULL)
+verified = ET.parse(verify_root / "AndroidManifest.xml").getroot()
+verified_app = verified.find("application")
+verified_activities = verified_app.findall("activity") if verified_app is not None else []
+verified_activity = next((x for x in verified_activities if x.get(A("name"), "").endswith("GodotApp")),
+                         verified_activities[0] if verified_activities else None)
+focus = next((x for x in verified_activity.findall("meta-data")
+              if x.get(A("name")) == "com.oculus.vr.focusaware"), None) if verified_activity is not None else None
+main_filters = [x for x in verified_activity.findall("intent-filter")] if verified_activity is not None else []
+has_vr_category = any(
+    any(cat.get(A("name")) == "com.oculus.intent.category.VR" for cat in f.findall("category"))
+    and any(act.get(A("name")) == "android.intent.action.MAIN" for act in f.findall("action"))
+    for f in main_filters
+)
 checks = {
-    "focus-aware metadata": "com.oculus.vr.focusaware" in dump and "required" in dump and "true" in dump,
-    "Quest VR category": "com.oculus.intent.category.VR" in dump,
-    "landscape orientation": "screenOrientation" in dump and "landscape" in dump,
-    "not debuggable": "debuggable" in dump and "0xffffffff" not in dump,
+    "focus-aware metadata value=true required=true": focus is not None and focus.get(A("value")) == "true" and focus.get(A("required")) == "true",
+    "Quest VR category in MAIN filter": has_vr_category,
+    "landscape orientation": verified_activity is not None and verified_activity.get(A("screenOrientation")) == "landscape",
+    "not debuggable": verified_app is not None and verified_app.get(A("debuggable")) == "false",
 }
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
