@@ -49,8 +49,13 @@ jobs:
 
       - name: Install APK manifest patcher
         run: |
-          sudo apt-get update
-          sudo apt-get install -y apktool
+          # Ubuntu's apt repository ships an old apktool (2.5.x) whose bundled
+          # aapt crashes on this Godot APK's Android resource table. Use the
+          # current upstream release instead.
+          sudo curl -fsSL https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar -o /opt/apktool.jar
+          printf '%s\n' '#!/bin/sh' 'exec java -jar /opt/apktool.jar "$@"' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+          apktool --version
 
       - name: Set up Godot and export templates
         uses: chickensoft-games/setup-godot@v2
