@@ -13,18 +13,31 @@ manifests = sorted(root_dir.rglob("AndroidManifest.xml"))
 if not manifests:
     raise SystemExit(f"No AndroidManifest.xml found under {root_dir}")
 
-# Patch the main app manifest, not manifests belonging to bundled libraries.
-preferred = [
-    p for p in manifests
-    if "app" in p.parts and ("main" in p.parts or p.parent.name == "app")
-]
-manifest_path = preferred[0] if preferred else manifests[0]
-tree = ET.parse(manifest_path)
-manifest = tree.getroot()
-application = manifest.find("application")
-if application is None:
-    raise SystemExit(f"No <application> element in {manifest_path}")
+# Select the manifest that actually declares the MAIN launcher activity.
+manifest_path = None
+tree = None
+manifest = None
+application = None
+for candidate in manifests:
+    try:
+        candidate_tree = ET.parse(candidate)
+        candidate_root = candidate_tree.getroot()
+        candidate_app = candidate_root.find("application")
+        if candidate_app is None:
+            continue
+        has_main = any(
+            "android.intent.action.MAIN" in [x.get(A("name")) for x in intent.findall("action")]
+            for activity in candidate_app.findall("activity")
+            for intent in activity.findall("intent-filter")
+        )
+        if has_main:
+            manifest_path, tree, manifest, application = candidate, candidate_tree, candidate_root, candidate_app
+            break
+    except ET.ParseError:
+        continue
 
+if manifest_path is None:
+    raise SystemExit("No AndroidManifest.xml containing a MAIN launcher activity found")
 manifest.set(A("installLocation"), "auto")
 application.set(A("debuggable"), "false")
 
