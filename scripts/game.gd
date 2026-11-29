@@ -28,6 +28,26 @@ var left_grip_was_down := false
 var right_grip_was_down := false
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if not is_instance_valid(player) or not player.desktop_mode:
+			return
+		var camera := player.head as Camera3D
+		if camera == null:
+			return
+		var ray_origin := camera.project_ray_origin(event.position)
+		var ray_end := ray_origin + camera.project_ray_normal(event.position) * 12.0
+		var query := PhysicsRayQueryParameters3D.create(ray_origin, ray_end)
+		query.collision_mask = 4
+		query.collide_with_areas = true
+		query.collide_with_bodies = false
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var hit_area := hit.collider as Area3D
+			if is_instance_valid(hit_area) and hit_area.has_meta("action"):
+				_activate_control_action(String(hit_area.get_meta("action")))
+
+
 func _ready() -> void:
 	_start_openxr()
 	_setup_lighting()
@@ -291,6 +311,19 @@ func _add_control_button(label_text: String, button_position: Vector3, button_co
 	button.set_meta("action", action)
 	control_panel.add_child(button)
 
+	# A physics hit target lets desktop players click the kiosk buttons.
+	var click_area := Area3D.new()
+	click_area.name = "ClickTarget"
+	click_area.collision_layer = 4
+	click_area.collision_mask = 0
+	click_area.set_meta("action", action)
+	var click_shape := CollisionShape3D.new()
+	var click_sphere := SphereShape3D.new()
+	click_sphere.radius = 0.24
+	click_shape.shape = click_sphere
+	click_area.add_child(click_shape)
+	button.add_child(click_area)
+
 	var visual := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.16
@@ -345,22 +378,26 @@ func _on_controller_trigger(controller: XRController3D) -> void:
 	if is_instance_valid(control_panel):
 		for button in control_panel.get_children():
 			if button.has_meta("action") and controller.global_position.distance_to(button.global_position) <= 1.15:
-				match String(button.get_meta("action", "")):
-					"spawn_player":
-						_spawn_player_model()
-					"remove_player":
-						_remove_player_model()
-					"monster_mode":
-						_toggle_monster_mode()
-					"spawn_monster":
-						_spawn_monster()
-					"remove_monster":
-						_remove_monster()
-					"sky":
-						_toggle_blue_sky()
+				_activate_control_action(String(button.get_meta("action", "")))
 				return
 	if player_placement_mode and controller == placement_controller:
 		_place_player_model()
+
+
+func _activate_control_action(action: String) -> void:
+	match action:
+		"spawn_player":
+			_spawn_player_model()
+		"remove_player":
+			_remove_player_model()
+		"monster_mode":
+			_toggle_monster_mode()
+		"spawn_monster":
+			_spawn_monster()
+		"remove_monster":
+			_remove_monster()
+		"sky":
+			_toggle_blue_sky()
 
 
 func _setup_placement_line() -> void:
