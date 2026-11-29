@@ -7,7 +7,7 @@ var world_environment: WorldEnvironment
 var remote_players: Dictionary = {}
 var mirror_viewport: SubViewport
 var mirror_camera: Camera3D
-var mirror_plane_z := -3.0
+var mirror_plane_z := -5.0
 
 
 func _ready() -> void:
@@ -232,8 +232,8 @@ func _on_remote_player_joined(player_id: String, player_name: String) -> void:
 		return
 	var avatar := Node3D.new()
 	avatar.name = "Remote_" + player_id
-	var body_mat := _material(Color(0.075, 0.085, 0.11))
-	var light_mat := _material(Color(0.34, 0.36, 0.40))
+	var body_mat := _material(Color(0.075, 0.19, 0.27))
+	var light_mat := _material(Color(0.20, 0.46, 0.56))
 	var face_mat := _material(Color(0.78, 0.80, 0.82))
 	var dark_mat := _material(Color(0.012, 0.015, 0.02))
 
@@ -276,24 +276,24 @@ func _on_remote_player_joined(player_id: String, player_name: String) -> void:
 	avatar.add_child(muzzle)
 
 	for side in [-1.0, 1.0]:
-		var socket := MeshInstance3D.new()
-		var socket_mesh := SphereMesh.new()
-		socket_mesh.radius = 0.060
-		socket_mesh.height = 0.12
-		socket.mesh = socket_mesh
-		socket.scale = Vector3(1.0, 1.0, 0.42)
-		socket.position = Vector3(side * 0.075, 1.665, -0.158)
-		socket.material_override = face_mat
-		avatar.add_child(socket)
-		var eye := MeshInstance3D.new()
-		var eye_mesh := SphereMesh.new()
-		eye_mesh.radius = 0.038
-		eye_mesh.height = 0.076
-		eye.mesh = eye_mesh
-		eye.scale = Vector3(1.0, 1.0, 0.45)
-		eye.position = Vector3(side * 0.075, 1.665, -0.185)
-		eye.material_override = dark_mat
-		avatar.add_child(eye)
+		var eyeball := MeshInstance3D.new()
+		var eyeball_mesh := SphereMesh.new()
+		eyeball_mesh.radius = 0.052
+		eyeball_mesh.height = 0.094
+		eyeball.mesh = eyeball_mesh
+		eyeball.scale = Vector3(1.0, 1.0, 0.55)
+		eyeball.position = Vector3(side * 0.078, 1.665, -0.155)
+		eyeball.material_override = face_mat
+		avatar.add_child(eyeball)
+		var pupil := MeshInstance3D.new()
+		var pupil_mesh := SphereMesh.new()
+		pupil_mesh.radius = 0.024
+		pupil_mesh.height = 0.048
+		pupil.mesh = pupil_mesh
+		pupil.scale = Vector3(1.0, 1.0, 0.55)
+		pupil.position = Vector3(side * 0.078, 1.665, -0.207)
+		pupil.material_override = dark_mat
+		avatar.add_child(pupil)
 
 	for side in [-1.0, 1.0]:
 		var arm := MeshInstance3D.new()
