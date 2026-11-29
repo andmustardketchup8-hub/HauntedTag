@@ -83,7 +83,7 @@ func _ready() -> void:
 	player_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(player_name_label)
 
-	var xr_interface := XRServer.find_interface("OpenXR")
+	var xr_interface := XRServer.find_interface("OpenXR") as OpenXRInterface
 	desktop_mode = xr_interface == null or not xr_interface.is_initialized()
 	if desktop_mode:
 		head.position = Vector3(0.0, 1.6, 0.0)
