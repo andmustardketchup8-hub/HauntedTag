@@ -9,6 +9,7 @@ var typed_name := "Player"
 var typed_code := ""
 var active := false
 var _last_status := ""
+var code_entry_mode := false
 
 func _ready() -> void:
     _build_computer()
@@ -31,21 +32,48 @@ func _unhandled_input(event: InputEvent) -> void:
             _refresh_screen()
         return
     if event is InputEventKey and event.pressed and not event.echo:
-        if event.keycode == KEY_BACKSPACE:
-            typed_name = typed_name.left(-1)
-            typed_code = typed_code.left(-1)
+        if event.keycode == KEY_ESCAPE:
+            active = false
+        elif event.keycode == KEY_BACKSPACE:
+            if code_entry_mode:
+                typed_code = typed_code.left(-1)
+            else:
+                typed_name = typed_name.left(-1)
         elif event.keycode == KEY_ENTER:
             MultiplayerClient.set_name(typed_name)
-            MultiplayerClient.connect_server()
-        elif event.keycode == KEY_SPACE:
+            if not MultiplayerClient.connected:
+                MultiplayerClient.connect_server()
+            elif code_entry_mode:
+                MultiplayerClient.join_private(typed_code)
+        elif event.keycode == KEY_P:
+            MultiplayerClient.set_name(typed_name)
+            if MultiplayerClient.connected:
+                MultiplayerClient.join_public()
+            else:
+                MultiplayerClient.connect_server()
+                _last_status = "Connect first, then press P"
+        elif event.keycode == KEY_C:
+            MultiplayerClient.set_name(typed_name)
+            if MultiplayerClient.connected:
+                MultiplayerClient.create_private()
+            else:
+                MultiplayerClient.connect_server()
+                _last_status = "Connect first, then press C"
+        elif event.keycode == KEY_J:
+            code_entry_mode = true
+            _last_status = "Type private room code, then ENTER"
+        elif event.keycode == KEY_N:
+            code_entry_mode = false
+            _last_status = "Type your player name"
+        elif event.keycode == KEY_SPACE and not code_entry_mode:
             typed_name += " "
         elif event.unicode > 0:
             var character := String.chr(event.unicode)
             if character.is_valid_identifier() or character.is_valid_int() or character == " " or character == "_":
-                if typed_name.length() < 16:
-                    typed_name += character
-                elif typed_code.length() < 8:
+                if code_entry_mode and typed_code.length() < 8:
                     typed_code += character.to_upper()
+                elif not code_entry_mode and typed_name.length() < 16:
+                    typed_name += character
         _refresh_screen()
 
 func _build_computer() -> void:
@@ -117,7 +145,7 @@ func _refresh_screen() -> void:
     lines += "[ENTER] Connect   [E] Use / close\n"
     lines += "[P] Join public   [C] Create private\n"
     lines += "[J] Join private code\n"
-    lines += "Type name first. Type code after 16 chars."
+    lines += "Type using a connected keyboard while terminal is open."
     screen_label.text = lines
 
 func _on_status(text: String) -> void:
