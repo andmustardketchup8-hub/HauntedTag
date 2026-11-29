@@ -22,6 +22,8 @@ var previous_right := Vector3.ZERO
 var left_has_previous := false
 var right_has_previous := false
 var hand_collision_shape: SphereShape3D
+var head_visual: MeshInstance3D
+var player_name_label: Label3D
 
 
 func _ready() -> void:
@@ -52,11 +54,42 @@ func _ready() -> void:
 	head.current = true
 	xr_origin.add_child(head)
 
+	# The spherical head is centered on the headset. The local camera sits inside
+	# the sphere (so it does not obstruct first-person vision); other players
+	# see the outside of the head when this pose is network-synchronized.
+	head_visual = MeshInstance3D.new()
+	head_visual.name = "PlayerHead"
+	var head_sphere := SphereMesh.new()
+	head_sphere.radius = 0.19
+	head_sphere.height = 0.38
+	head_visual.mesh = head_sphere
+	var head_material := StandardMaterial3D.new()
+	head_material.albedo_color = Color(0.78, 0.82, 0.90)
+	head_material.roughness = 0.5
+	head_visual.material_override = head_material
+	add_child(head_visual)
+
+	player_name_label = Label3D.new()
+	player_name_label.name = "PlayerName"
+	player_name_label.text = "Player"
+	player_name_label.font_size = 32
+	player_name_label.outline_size = 8
+	player_name_label.pixel_size = 0.002
+	player_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(player_name_label)
+
 	hand_collision_shape = SphereShape3D.new()
 	hand_collision_shape.radius = HAND_RADIUS
 	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.10, 0.72, 1.0))
 	right_controller = _create_hand("RightBallHand", &"right_hand", Color(1.0, 0.58, 0.14))
 	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(head) and is_instance_valid(head_visual):
+		head_visual.global_position = head.global_position
+		head_visual.global_rotation = head.global_rotation
+		player_name_label.global_position = head.global_position + Vector3(0.0, 0.32, 0.0)
 
 
 func _physics_process(delta: float) -> void:
