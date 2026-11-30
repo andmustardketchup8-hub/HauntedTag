@@ -3,35 +3,40 @@ extends CharacterBody3D
 # Standalone Quest OpenXR hand-push locomotion.
 # XRController3D grip poses remain directly driven by OpenXR; the player rig
 # moves around planted hands, rather than animating hands independently.
+const AVATAR = preload("res://scripts/avatar_parts.gd")
+
 const GRAVITY := 9.8
-const HAND_RADIUS := 0.17
+# Slightly larger than the visible hand so a hand "touches" just as it looks
+# like it does.
+const HAND_RADIUS := 0.115
 const MAX_HAND_STEP := 0.90
 const MAX_PUSH_DISTANCE := 0.20
 const MAX_HORIZONTAL_SPEED := 6.0
 const MAX_VERTICAL_SPEED := 4.5
 const PUSH_VELOCITY_BLEND := 0.24
 const JUMP_PUSH_THRESHOLD := 0.095
+const RESPAWN_HEIGHT := -20.0
+const SPAWN_POSITION := Vector3(0.0, 0.05, 0.0)
+const DESKTOP_MOVE_SPEED := 5.0
+const DESKTOP_MOUSE_SENSITIVITY := 0.0025
+const DESKTOP_LEFT_HAND := Vector3(-0.30, -0.36, -0.42)
+const DESKTOP_RIGHT_HAND := Vector3(0.30, -0.36, -0.42)
 
 var xr_origin: XROrigin3D
 var head: XRCamera3D
 var left_controller: XRController3D
 var right_controller: XRController3D
 
+# Hand history is stored in tracking space (relative to the XR origin) so the
+# player's own body movement can never be mistaken for hand movement.
 var previous_left := Vector3.ZERO
 var previous_right := Vector3.ZERO
 var left_has_previous := false
 var right_has_previous := false
-var hand_collision_shape: SphereShape3D
+var hand_query: PhysicsShapeQueryParameters3D
+var avatar_material: StandardMaterial3D
 var head_visual: MeshInstance3D
-var body_visual: MeshInstance3D
-var chest_patch: MeshInstance3D
-var left_arm_visual: MeshInstance3D
-var right_arm_visual: MeshInstance3D
-var player_name_label: Label3D
-var monster_eyes: Array[MeshInstance3D] = []
 var desktop_mode := false
-const DESKTOP_MOVE_SPEED := 5.0
-const DESKTOP_MOUSE_SENSITIVITY := 0.0025
 var desktop_pitch := 0.0
 
 
@@ -61,31 +66,11 @@ func _ready() -> void:
 	head = XRCamera3D.new()
 	head.name = "Head"
 	head.current = true
+	# The local head model lives on LAYER_LOCAL_HEAD. The headset camera does
+	# not render that layer, so the player's own head can never block the view,
+	# while the mirror camera (and the shadow pass) still see it.
+	head.cull_mask = 0xFFFFF & ~AVATAR.LAYER_LOCAL_HEAD
 	xr_origin.add_child(head)
-
-	# The spherical head is centered on the headset. The local camera sits inside
-	# the sphere (so it does not obstruct first-person vision); other players
-	# see the outside of the head when this pose is network-synchronized.
-	head_visual = MeshInstance3D.new()
-	head_visual.name = "PlayerHead"
-	var head_sphere := SphereMesh.new()
-	head_sphere.radius = 0.19
-	head_sphere.height = 0.38
-	head_visual.mesh = head_sphere
-	var head_material := StandardMaterial3D.new()
-	head_material.albedo_color = Color(0.025, 0.12, 0.95)
-	head_material.roughness = 0.5
-	head_visual.material_override = head_material
-	add_child(head_visual)
-
-	player_name_label = Label3D.new()
-	player_name_label.name = "PlayerName"
-	player_name_label.text = "Player"
-	player_name_label.font_size = 32
-	player_name_label.outline_size = 8
-	player_name_label.pixel_size = 0.002
-	player_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	add_child(player_name_label)
 
 	var xr_interface := XRServer.find_interface("OpenXR") as OpenXRInterface
 	desktop_mode = xr_interface == null or not xr_interface.is_initialized()
@@ -94,11 +79,23 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		print("HAUNTED TAG: Desktop controls enabled (WASD + mouse).")
 
-	hand_collision_shape = SphereShape3D.new()
-	hand_collision_shape.radius = HAND_RADIUS
-	_build_avatar_body()
-	left_controller = _create_hand("LeftBallHand", &"left_hand", Color(0.025, 0.12, 0.95))
-	right_controller = _create_hand("RightBallHand", &"right_hand", Color(0.025, 0.12, 0.95))
+	# One shared material keeps the head and both hands identical.
+	avatar_material = AVATAR.make_material()
+	head_visual = AVATAR.make_head(avatar_material, AVATAR.LAYER_LOCAL_HEAD)
+	head_visual.position = AVATAR.HEAD_OFFSET
+	head.add_child(head_visual)
+
+	var hand_shape := SphereShape3D.new()
+	hand_shape.radius = HAND_RADIUS
+	hand_query = PhysicsShapeQueryParameters3D.new()
+	hand_query.shape = hand_shape
+	hand_query.collision_mask = 1
+	hand_query.collide_with_bodies = true
+	hand_query.collide_with_areas = false
+	hand_query.margin = 0.01
+
+	left_controller = _create_hand("LeftBallHand", &"left_hand")
+	right_controller = _create_hand("RightBallHand", &"right_hand")
 
 	# Meta VRC.Quest.Input.4: keep rendering while unfocused, but hide tracked
 	# hands and stop all player movement/input until OpenXR focus returns.
@@ -126,14 +123,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if is_instance_valid(head) and is_instance_valid(head_visual):
-		head_visual.global_position = head.global_position
-		head_visual.global_rotation = head.global_rotation
-		_update_avatar_arms()
-		player_name_label.global_position = head.global_position + Vector3(0.0, 0.32, 0.0)
+	if desktop_mode:
+		# No controllers on a flat-screen build: hold both hands in front of
+		# the camera so other players and the mirror still see two hands.
+		left_controller.transform = head.transform * Transform3D(Basis.IDENTITY, DESKTOP_LEFT_HAND)
+		right_controller.transform = head.transform * Transform3D(Basis.IDENTITY, DESKTOP_RIGHT_HAND)
 
 
 func _physics_process(delta: float) -> void:
+	if global_position.y < RESPAWN_HEIGHT:
+		respawn()
+		return
 	if desktop_mode:
 		_desktop_move(delta)
 		return
@@ -161,6 +161,14 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
+func respawn() -> void:
+	velocity = Vector3.ZERO
+	global_position = SPAWN_POSITION
+	xr_origin.position = Vector3.ZERO
+	left_has_previous = false
+	right_has_previous = false
+
+
 func _desktop_move(delta: float) -> void:
 	var input_dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
@@ -183,88 +191,30 @@ func _desktop_move(delta: float) -> void:
 	move_and_slide()
 
 
-func _create_hand(hand_name: String, tracker_name: StringName, hand_color: Color) -> XRController3D:
+func _create_hand(hand_name: String, tracker_name: StringName) -> XRController3D:
 	var controller := XRController3D.new()
 	controller.name = hand_name
 	controller.tracker = tracker_name
 	controller.pose = &"grip"
-	controller.show_when_tracked = true
+	controller.show_when_tracked = not desktop_mode
 	controller.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# XRController3D nodes must be direct children of XROrigin3D.
 	xr_origin.add_child(controller)
 	controller.tracking_changed.connect(_on_hand_tracking_changed.bind(hand_name))
-
-	_build_hand_visual(controller, hand_color)
+	controller.add_child(AVATAR.make_hand(avatar_material, AVATAR.LAYER_WORLD))
 	return controller
 
 
-# Original HAUNTED TAG avatar: broad tapered torso, sloped shoulders, long
-# articulated-looking arms, sculpted hands, and a simple expressive face.
-# The silhouette is intentionally distinct from the round-head/ball-hand look.
-func _build_avatar_body() -> void:
-	# Simple original avatar: one round head and two round tracked hands.
-	# No torso, chest plate, arms, or extra facial geometry.
-	var head_material := StandardMaterial3D.new()
-	head_material.albedo_color = Color(0.025, 0.12, 0.95)
-	head_material.roughness = 0.82
-	head_visual.material_override = head_material
-
-	left_arm_visual = null
-	right_arm_visual = null
-	body_visual = null
-	chest_patch = null
-
-
-func _make_arm(material: StandardMaterial3D, arm_name: String) -> MeshInstance3D:
-	var arm := MeshInstance3D.new()
-	arm.name = arm_name
-	var arm_mesh := CapsuleMesh.new()
-	arm_mesh.radius = 0.105
-	arm_mesh.height = 0.72
-	arm.mesh = arm_mesh
-	arm.material_override = material
-	add_child(arm)
-	return arm
-
-
-func _update_avatar_arms() -> void:
-	if not is_instance_valid(left_arm_visual) or not is_instance_valid(right_arm_visual):
-		return
-	var left_shoulder := global_position + global_basis * Vector3(-0.25, 1.18, 0.0)
-	var right_shoulder := global_position + global_basis * Vector3(0.25, 1.18, 0.0)
-	var left_target := left_controller.global_position if left_controller.get_has_tracking_data() else left_shoulder + global_basis * Vector3(-0.42, -0.38, -0.18)
-	var right_target := right_controller.global_position if right_controller.get_has_tracking_data() else right_shoulder + global_basis * Vector3(0.42, -0.38, -0.18)
-	_position_arm(left_arm_visual, left_shoulder, left_target)
-	_position_arm(right_arm_visual, right_shoulder, right_target)
-
-
-func _position_arm(arm: MeshInstance3D, shoulder: Vector3, hand_position: Vector3) -> void:
-	var direction := hand_position - shoulder
-	var length := direction.length()
-	var midpoint := (shoulder + hand_position) * 0.5
-	# Apply a WORLD transform so turning the player cannot twist the arms
-	# away from their tracked hands.
-	if length > 0.01:
-		var arm_rotation := Quaternion(Vector3.UP, direction / length)
-		arm.global_transform = Transform3D(Basis(arm_rotation), midpoint)
-	else:
-		arm.global_position = midpoint
-	var capsule := arm.mesh as CapsuleMesh
-	capsule.height = maxf(0.22, length + 0.20)
-
-
-func _build_hand_visual(controller: XRController3D, hand_color: Color) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = hand_color
-	material.roughness = 0.82
-	var ball := MeshInstance3D.new()
-	ball.name = "TrackedBallVisual"
-	var ball_mesh := SphereMesh.new()
-	ball_mesh.radius = 0.105
-	ball_mesh.height = 0.21
-	ball.mesh = ball_mesh
-	ball.material_override = material
-	controller.add_child(ball)
+# World-space pose of the avatar, used by the multiplayer client. The head
+# centre is the same point the local head model (and so the mirror) uses.
+func get_network_pose() -> Dictionary:
+	return {
+		"position": global_position,
+		"head_position": head.global_transform * AVATAR.HEAD_OFFSET,
+		"head_rotation": head.global_basis.get_rotation_quaternion(),
+		"left_hand": left_controller.global_position,
+		"right_hand": right_controller.global_position,
+	}
 
 
 func _on_hand_tracking_changed(is_tracking: bool, hand_name: String) -> void:
@@ -288,6 +238,8 @@ func _set_xr_focused(focused: bool) -> void:
 		if is_instance_valid(controller):
 			controller.visible = focused
 	if not focused:
+		# Never carry momentum across a system-menu pause.
+		velocity = Vector3.ZERO
 		left_has_previous = false
 		right_has_previous = false
 
@@ -297,20 +249,24 @@ func _process_hand_push(controller: XRController3D, is_left: bool, delta: float)
 		_set_hand_history(is_left, Vector3.ZERO, false)
 		return
 
-	# Read the physical OpenXR grip position. No camera-relative fake hand motion.
-	var hand_now := controller.global_position
+	# Physical hand motion is measured in tracking space (controller.position is
+	# relative to the XR origin), so moving the body never counts as hand motion.
+	var hand_local := controller.position
 	var has_previous := left_has_previous if is_left else right_has_previous
-	var hand_before := previous_left if is_left else previous_right
+	var local_before := previous_left if is_left else previous_right
 
 	if has_previous:
-		var hand_delta := hand_now - hand_before
-		if hand_delta.length() <= MAX_HAND_STEP and hand_delta.length() > 0.0005:
+		var world_delta := xr_origin.global_basis * (hand_local - local_before)
+		var step := world_delta.length()
+		if step > 0.0005 and step <= MAX_HAND_STEP:
+			var hand_now := controller.global_position
+			var hand_before := hand_now - world_delta
 			# Check the whole path so a quick hand movement cannot tunnel through
 			# a thin floor/platform between physics frames.
 			if _hand_path_touches_world(hand_before, hand_now):
 				var player_before := global_position
-				var push := (-hand_delta).limit_length(MAX_PUSH_DISTANCE)
-				var collision := move_and_collide(push, false, 0.001, false)
+				var push := (-world_delta).limit_length(MAX_PUSH_DISTANCE)
+				move_and_collide(push, false, 0.001, false)
 				var actual_push := global_position - player_before
 
 				if delta > 0.0 and actual_push.length() > 0.0005:
@@ -320,18 +276,15 @@ func _process_hand_push(controller: XRController3D, is_left: bool, delta: float)
 					if actual_push.y > JUMP_PUSH_THRESHOLD:
 						velocity.y = maxf(velocity.y, minf(actual_push.y / delta * 0.22, 2.2))
 
-	# Character movement shifts the XR origin and both tracked hand world positions.
-	# Store the post-correction position to keep a planted hand stable next frame.
-	var hand_after := controller.global_position
-	_set_hand_history(is_left, hand_after, true)
+	_set_hand_history(is_left, hand_local, true)
 
 
-func _set_hand_history(is_left: bool, position: Vector3, valid: bool) -> void:
+func _set_hand_history(is_left: bool, local_position: Vector3, valid: bool) -> void:
 	if is_left:
-		previous_left = position
+		previous_left = local_position
 		left_has_previous = valid
 	else:
-		previous_right = position
+		previous_right = local_position
 		right_has_previous = valid
 
 
@@ -346,64 +299,26 @@ func _hand_path_touches_world(from_position: Vector3, to_position: Vector3) -> b
 
 
 func _hand_overlaps_world(hand_position: Vector3) -> bool:
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = hand_collision_shape
-	query.transform = Transform3D(Basis.IDENTITY, hand_position)
-	query.collision_mask = 1
-	query.collide_with_bodies = true
-	query.collide_with_areas = false
-	query.margin = 0.015
-	return not get_world_3d().direct_space_state.intersect_shape(query, 8).is_empty()
+	hand_query.transform = Transform3D(Basis.IDENTITY, hand_position)
+	return not get_world_3d().direct_space_state.intersect_shape(hand_query, 1).is_empty()
 
 
+# Room-scale walking: keep the capsule under the headset. The body is moved
+# with collision, so walking physically into a wall can no longer carry the
+# collider through it. If the body is blocked, the headset simply stays offset
+# from the capsule until the player steps back.
 func _center_body_under_head() -> void:
 	if head == null or xr_origin == null:
 		return
 	var head_local := xr_origin.to_local(head.global_position)
 	var horizontal_offset := Vector3(head_local.x, 0.0, head_local.z)
-	if horizontal_offset.length() > 0.0001:
-		global_position += global_basis * horizontal_offset
-		xr_origin.position -= horizontal_offset
-
+	if horizontal_offset.length() < 0.001:
+		return
+	var before := global_position
+	move_and_collide(xr_origin.global_basis * horizontal_offset, false, 0.001, false)
+	var moved := global_position - before
+	xr_origin.position -= global_basis.inverse() * moved
 
 
 func set_monster_mode(enabled: bool) -> void:
-	var avatar_color := Color(0.025, 0.12, 0.95) if not enabled else Color(0.045, 0.025, 0.035)
-	var head_material := head_visual.material_override as StandardMaterial3D
-	if head_material != null:
-		head_material.albedo_color = avatar_color
-		head_material.emission_enabled = enabled
-		head_material.emission = Color(0.65, 0.025, 0.015) if enabled else Color.BLACK
-		head_material.emission_energy_multiplier = 0.8
-	for controller in [left_controller, right_controller]:
-		if not is_instance_valid(controller):
-			continue
-		var hand_visual := controller.get_node_or_null("TrackedBallVisual") as MeshInstance3D
-		if hand_visual != null and hand_visual.material_override is StandardMaterial3D:
-			var hand_material := hand_visual.material_override as StandardMaterial3D
-			hand_material.albedo_color = avatar_color
-			hand_material.emission = Color(0.65, 0.025, 0.015) if enabled else Color(0.025, 0.12, 0.95)
-			hand_material.emission_enabled = enabled
-
-	if enabled and monster_eyes.is_empty():
-		var eye_material := StandardMaterial3D.new()
-		eye_material.albedo_color = Color(1.0, 0.035, 0.01)
-		eye_material.emission_enabled = true
-		eye_material.emission = Color(1.0, 0.015, 0.005)
-		eye_material.emission_energy_multiplier = 3.0
-		for side in [-1.0, 1.0]:
-			var eye := MeshInstance3D.new()
-			eye.name = "MonsterEye"
-			var eye_sphere := SphereMesh.new()
-			eye_sphere.radius = 0.045
-			eye_sphere.height = 0.09
-			eye.mesh = eye_sphere
-			eye.material_override = eye_material
-			head_visual.add_child(eye)
-			eye.position = Vector3(side * 0.085, 0.035, -0.145)
-			monster_eyes.append(eye)
-	elif not enabled:
-		for eye in monster_eyes:
-			if is_instance_valid(eye):
-				eye.queue_free()
-		monster_eyes.clear()
+	AVATAR.set_monster_look(avatar_material, head_visual, enabled)

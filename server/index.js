@@ -6,9 +6,9 @@ const PORT = Number(process.env.PORT || 10000);
 const MAX_CLIENTS = 500;
 const MAX_ROOM_SIZE = 12;
 const MAX_MESSAGE_BYTES = 4096;
-const MAX_MESSAGES_PER_SECOND = 30;
-const MAX_POSITION_STEP = 2.5;
+const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_COORDINATE = 250;
+const HEARTBEAT_MS = 30000;
 const rooms = new Map();
 const clients = new Map();
 
@@ -37,6 +37,10 @@ function leaveRoom(client) {
 }
 function reject(ws, reason) { send(ws, { type: "error", reason }); }
 
+function inBounds(n) { return Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE; }
+function isVec3(v) { return Array.isArray(v) && v.length === 3 && v.every(inBounds); }
+function isQuat(q) { return Array.isArray(q) && q.length === 4 && q.every(n => Number.isFinite(n) && Math.abs(n) <= 1.01); }
+
 const server = http.createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
@@ -50,8 +54,10 @@ const wss = new WebSocket.Server({ server, maxPayload: MAX_MESSAGE_BYTES });
 wss.on("connection", (ws) => {
   if (clients.size >= MAX_CLIENTS) { ws.close(1013, "Server full"); return; }
   const id = crypto.randomUUID();
-  const client = { id, ws, name: "Player", room: null, lastMessageAt: Date.now(), messageCount: 0, lastPosition: null };
+  const client = { id, ws, name: "Player", room: null, lastMessageAt: Date.now(), messageCount: 0 };
   clients.set(id, client);
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
   send(ws, { type: "welcome", id });
 
   ws.on("message", raw => {
@@ -80,33 +86,42 @@ wss.on("connection", (ws) => {
       const room = rooms.get(code);
       if (!room) { reject(ws, "Room not found"); return; }
       leaveRoom(client);
+      // leaveRoom can delete the room if this client was its only player.
+      if (!rooms.has(code)) { reject(ws, "Room not found"); return; }
       joinRoom(client, room, msg.name);
       return;
     }
     if (msg.type === "join_public") {
+      // Leave first: otherwise a client alone in a room could pick that room,
+      // have it deleted by leaveRoom, and end up in a room nobody can find.
+      leaveRoom(client);
       let room = [...rooms.values()].find(r => !r.private && r.players.size < MAX_ROOM_SIZE);
       if (!room) {
         const code = crypto.randomBytes(3).toString("hex").toUpperCase();
         room = { code, private: false, players: new Map() };
         rooms.set(code, room);
       }
-      leaveRoom(client);
       joinRoom(client, room, msg.name);
       return;
     }
     if (msg.type === "pose") {
       if (!client.room) return;
       const p = msg.position;
-      if (!p || ![p.x, p.y, p.z].every(Number.isFinite)) { reject(ws, "Invalid position"); return; }
-      if (Math.abs(p.x) > MAX_COORDINATE || Math.abs(p.y) > MAX_COORDINATE || Math.abs(p.z) > MAX_COORDINATE) { reject(ws, "Position out of bounds"); return; }
-      const next = { x: p.x, y: p.y, z: p.z };
-      if (client.lastPosition) {
-        const dx = next.x-client.lastPosition.x, dy = next.y-client.lastPosition.y, dz = next.z-client.lastPosition.z;
-        if (Math.hypot(dx,dy,dz) > MAX_POSITION_STEP) { reject(ws, "Movement check failed"); return; }
+      if (!p || ![p.x, p.y, p.z].every(inBounds)) { reject(ws, "Invalid position"); return; }
+      const out = { type: "pose", id: client.id, name: client.name, position: { x: p.x, y: p.y, z: p.z } };
+      // Head and hand poses are optional so older clients keep working.
+      if (msg.head !== undefined || msg.lh !== undefined || msg.rh !== undefined) {
+        if (!msg.head || !isVec3(msg.head.p) || !isQuat(msg.head.q) || !isVec3(msg.lh) || !isVec3(msg.rh)) {
+          reject(ws, "Invalid pose");
+          return;
+        }
+        out.head = { p: msg.head.p, q: msg.head.q };
+        out.lh = msg.lh;
+        out.rh = msg.rh;
       }
-      client.lastPosition = next;
+      // No step-size check: respawns, falls and app pauses legitimately jump.
       const room = rooms.get(client.room);
-      if (room) for (const peer of room.players.values()) if (peer.id !== client.id) send(peer.ws, { type: "pose", id: client.id, name: client.name, position: next });
+      if (room) for (const peer of room.players.values()) if (peer.id !== client.id) send(peer.ws, out);
       return;
     }
     reject(ws, "Unknown message");
@@ -115,6 +130,17 @@ wss.on("connection", (ws) => {
   ws.on("close", () => { leaveRoom(client); clients.delete(id); });
   ws.on("error", () => { leaveRoom(client); clients.delete(id); });
 });
+
+// Drop connections that vanished without closing (a headset that went to
+// sleep, a dropped network) so their avatar disappears for everyone else.
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, HEARTBEAT_MS);
+wss.on("close", () => clearInterval(heartbeat));
 
 function joinRoom(client, room, requestedName) {
   if (room.players.size >= MAX_ROOM_SIZE) { reject(client.ws, "Room is full"); return; }

@@ -2,7 +2,7 @@ name: Build HAUNTED TAG Quest APK and Desktop Games
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   workflow_dispatch:
 
 permissions:
@@ -87,6 +87,21 @@ jobs:
           test -f android/build/build.gradle
           test -f android/build/src/main/AndroidManifest.xml
           unzip -p "$ANDROID_SOURCE_ZIP" src/main/AndroidManifest.xml | grep -E 'focusaware|com.oculus.intent.category.VR|screenOrientation'
+
+      - name: Check GDScripts and run headless smoke test
+        run: |
+          mkdir -p build
+          godot --headless --path . --editor --quit 2>&1 | tee build/import.log
+          status=0
+          for script in scripts/*.gd; do
+            echo "Checking $script"
+            godot --headless --path . --check-only --script "res://$script" || status=1
+          done
+          # Run the real game scene (desktop mode, dummy renderer) for a few
+          # hundred frames so runtime script errors are caught before export.
+          timeout 180 godot --headless --path . --quit-after 300 2>&1 | tee build/smoke.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" build/import.log build/smoke.log; then status=1; fi
+          exit $status
 
       - name: Validate project and build Quest APK
         run: |
