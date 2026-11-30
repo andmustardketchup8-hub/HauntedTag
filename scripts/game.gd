@@ -5,9 +5,6 @@ const PLAYER_SCRIPT = preload("res://scripts/player_rig.gd")
 var player: CharacterBody3D
 var world_environment: WorldEnvironment
 var remote_players: Dictionary = {}
-var mirror_viewport: SubViewport
-var mirror_camera: Camera3D
-var mirror_plane_z := -5.0
 
 
 func _ready() -> void:
@@ -15,7 +12,6 @@ func _ready() -> void:
 	_setup_lighting()
 	_build_forest()
 	_spawn_player()
-	_create_mirror()
 	MultiplayerClient.remote_player_joined.connect(_on_remote_player_joined)
 	MultiplayerClient.remote_player_left.connect(_on_remote_player_left)
 	MultiplayerClient.remote_pose_received.connect(_on_remote_pose)
@@ -136,74 +132,6 @@ func _add_tree(tree_position: Vector3, tree_scale: float, rng: RandomNumberGener
 			rng.randf_range(-0.18, 0.18)
 		)
 		tree.add_child(canopy)
-
-
-func _create_mirror() -> void:
-	# A small live render-to-texture mirror. The mirror itself is on render
-	# layer 2, while the mirror camera only sees layer 1, preventing recursion.
-	mirror_viewport = SubViewport.new()
-	mirror_viewport.name = "MirrorViewport"
-	mirror_viewport.size = Vector2i(512, 512)
-	mirror_viewport.disable_3d = false
-	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	mirror_viewport.own_world_3d = false
-	add_child(mirror_viewport)
-
-	mirror_camera = Camera3D.new()
-	mirror_camera.name = "MirrorCamera"
-	mirror_camera.current = true
-	mirror_camera.cull_mask = 5
-	mirror_camera.fov = 70.0
-	mirror_viewport.add_child(mirror_camera)
-
-	var frame_material := _material(Color(0.035, 0.045, 0.065))
-	var frame := MeshInstance3D.new()
-	frame.name = "MirrorFrame"
-	var frame_mesh := BoxMesh.new()
-	frame_mesh.size = Vector3(2.05, 2.45, 0.12)
-	frame.mesh = frame_mesh
-	frame.material_override = frame_material
-	frame.position = Vector3(0.0, 1.55, mirror_plane_z - 0.08)
-	frame.layers = 2
-	add_child(frame)
-
-	var surface := MeshInstance3D.new()
-	surface.name = "MirrorSurface"
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.85, 2.25)
-	surface.mesh = quad
-	var mirror_material := StandardMaterial3D.new()
-	mirror_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mirror_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mirror_material.albedo_texture = mirror_viewport.get_texture()
-	mirror_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	surface.material_override = mirror_material
-	surface.position = Vector3(0.0, 1.55, mirror_plane_z)
-	surface.layers = 2
-	add_child(surface)
-
-	# The mirror camera renders the actual player meshes from the reflected viewpoint.
-	_update_mirror_camera()
-
-
-func _update_mirror_camera() -> void:
-	if not is_instance_valid(mirror_camera) or not is_instance_valid(player):
-		return
-	var source_camera: Camera3D = player.get_node_or_null("XROrigin3D/Head") as Camera3D
-	if source_camera == null:
-		return
-	var source_position := source_camera.global_position
-	var reflected_position := Vector3(
-		source_position.x,
-		source_position.y,
-		2.0 * mirror_plane_z - source_position.z
-	)
-	var source_forward := -source_camera.global_basis.z
-	var reflected_forward := Vector3(source_forward.x, source_forward.y, -source_forward.z).normalized()
-	if reflected_forward.length_squared() < 0.001:
-		reflected_forward = Vector3.FORWARD
-	mirror_camera.global_position = reflected_position
-	mirror_camera.look_at(reflected_position + reflected_forward, Vector3.UP)
 
 
 func _material(color: Color) -> StandardMaterial3D:
