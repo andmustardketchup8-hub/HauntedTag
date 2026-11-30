@@ -8,6 +8,8 @@ var remote_players: Dictionary = {}
 var mirror_viewport: SubViewport
 var mirror_camera: Camera3D
 var mirror_plane_z := -5.0
+var mirror_player_head: MeshInstance3D
+var mirror_player_hands: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -152,7 +154,7 @@ func _create_mirror() -> void:
 	mirror_camera = Camera3D.new()
 	mirror_camera.name = "MirrorCamera"
 	mirror_camera.current = true
-	mirror_camera.cull_mask = 1
+	mirror_camera.cull_mask = 5
 	mirror_camera.fov = 70.0
 	mirror_viewport.add_child(mirror_camera)
 
@@ -184,11 +186,60 @@ func _create_mirror() -> void:
 
 	# Keep the virtual camera reflected across the mirror plane and reflect
 	# its forward vector, so the player's own full avatar appears in the glass.
+	_create_mirror_avatar()
 	_update_mirror_camera()
+
+
+func _create_mirror_avatar() -> void:
+	# These mirror-only copies are rendered on layer 3. The mirror camera sees
+	# world geometry (layer 1) plus these copies, but not the mirror itself (layer 2).
+	var avatar_material := _material(Color(0.025, 0.12, 0.95))
+	mirror_player_head = MeshInstance3D.new()
+	mirror_player_head.name = "MirrorPlayerHead"
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.19
+	head_mesh.height = 0.38
+	mirror_player_head.mesh = head_mesh
+	mirror_player_head.material_override = avatar_material
+	mirror_player_head.layers = 4
+	add_child(mirror_player_head)
+
+	for i in range(2):
+		var hand := MeshInstance3D.new()
+		var hand_mesh := SphereMesh.new()
+		hand_mesh.radius = 0.105
+		hand_mesh.height = 0.21
+		hand.mesh = hand_mesh
+		hand.material_override = avatar_material
+		hand.layers = 4
+		add_child(hand)
+		mirror_player_hands.append(hand)
 
 
 func _process(_delta: float) -> void:
 	_update_mirror_camera()
+	_update_mirror_avatar()
+
+
+func _update_mirror_avatar() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(mirror_player_head):
+		return
+	var source_camera := player.get_node_or_null("XROrigin3D/Head") as Camera3D
+	if source_camera == null:
+		return
+	var source_forward := -source_camera.global_basis.z
+	var reflected_forward := Vector3(source_forward.x, source_forward.y, -source_forward.z).normalized()
+	var head_position := source_camera.global_position
+	var reflected_head := Vector3(head_position.x, head_position.y, 2.0 * mirror_plane_z - head_position.z)
+	# The headset camera is at eye level; offset the mirror-only head sphere
+	# slightly forward so the reflection shows the round head rather than looking from inside it.
+	mirror_player_head.global_position = reflected_head + reflected_forward * 0.23
+	var controller_paths := ["XROrigin3D/LeftBallHand", "XROrigin3D/RightBallHand"]
+	for i in range(mini(controller_paths.size(), mirror_player_hands.size())):
+		var controller := player.get_node_or_null(controller_paths[i]) as Node3D
+		if controller != null:
+			var hand_position := controller.global_position
+			mirror_player_hands[i].global_position = Vector3(hand_position.x, hand_position.y, 2.0 * mirror_plane_z - hand_position.z)
 
 
 func _update_mirror_camera() -> void:
