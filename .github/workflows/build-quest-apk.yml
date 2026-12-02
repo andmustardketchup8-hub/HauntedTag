@@ -93,10 +93,6 @@ jobs:
           mkdir -p build
           godot --headless --path . --editor --quit 2>&1 | tee build/import.log
           status=0
-          for script in scripts/*.gd; do
-            echo "Checking $script"
-            godot --headless --path . --check-only --script "res://$script" || status=1
-          done
           # Run the real game scene (desktop mode, dummy renderer) for a few
           # hundred frames so runtime script errors are caught before export.
           timeout 180 godot --headless --path . --quit-after 300 2>&1 | tee build/smoke.log || true

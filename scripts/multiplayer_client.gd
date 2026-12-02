@@ -11,9 +11,7 @@ signal remote_player_left(player_id: String)
 
 const SERVER_URL := "wss://haunted-tag-multiplayer.onrender.com"
 # The server is on a free Render instance that sleeps when idle; waking it can
-# take about a minute. Godot's default WebSocket handshake timeout is 3 s,
-# which would fail every attempt during a cold start.
-const HANDSHAKE_TIMEOUT := 30.0
+# take about a minute, so a failed attempt is simply retried until it answers.
 const RETRY_SECONDS := 5.0
 const POSE_INTERVAL := 1.0 / 15.0
 
@@ -68,7 +66,6 @@ func connect_server() -> void:
 
 func _open_socket() -> void:
 	socket = WebSocketPeer.new()
-	socket.handshake_timeout = HANDSHAKE_TIMEOUT
 	_public_join_requested = false
 	_retry_timer = RETRY_SECONDS
 	var error := socket.connect_to_url(SERVER_URL)
