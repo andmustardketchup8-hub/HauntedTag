@@ -10,7 +10,7 @@ A small multiplayer VR chase game for Meta Quest, built with Godot 4.6 and OpenX
 
 ## Cloud builds
 The project is configured for Godot 4.6.2 and the Godot OpenXR Vendors Meta plugin. `.github/workflows/build-quest-apk.yml` runs on every push to `main` (and `claude/**` branches) and on manual dispatch. It:
-1. Checks every GDScript for parse errors and runs the game scene headless for a few hundred frames, failing on script errors.
+1. Imports the project and runs the game scene headless for a few hundred frames, failing on script errors.
 2. Builds the Quest APK, plus Windows and macOS exports.
 
 Download the results from the run's artifacts: `HAUNTED_TAG_Quest3_APK`, `HAUNTED_TAG_Windows`, `HAUNTED_TAG_macOS`. The APK is a debug/test build for personal Quest testing.
