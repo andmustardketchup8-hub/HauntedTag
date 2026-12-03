@@ -8,7 +8,7 @@ const AVATAR = preload("res://scripts/avatar_parts.gd")
 const GRAVITY := 9.8
 # Slightly larger than the visible hand so a hand "touches" just as it looks
 # like it does.
-const HAND_RADIUS := 0.115
+const HAND_RADIUS := 0.17
 const MAX_HAND_STEP := 0.90
 const MAX_PUSH_DISTANCE := 0.20
 const MAX_HORIZONTAL_SPEED := 6.0
@@ -249,35 +249,31 @@ func _process_hand_push(controller: XRController3D, is_left: bool, delta: float)
 		_set_hand_history(is_left, Vector3.ZERO, false)
 		return
 
-	# Physical hand motion is measured in tracking space (controller.position is
-	# relative to the XR origin), so moving the body never counts as hand motion.
-	var hand_local := controller.position
+	# Keep history in WORLD space and refresh it after body/origin corrections.
+	# This prevents room-scale recentering from being mistaken for hand motion,
+	# while still measuring the real controller displacement between frames.
+	var hand_now := controller.global_position
 	var has_previous := left_has_previous if is_left else right_has_previous
-	var local_before := previous_left if is_left else previous_right
+	var hand_before := previous_left if is_left else previous_right
 
 	if has_previous:
-		var world_delta := xr_origin.global_basis * (hand_local - local_before)
-		var step := world_delta.length()
-		if step > 0.0005 and step <= MAX_HAND_STEP:
-			var hand_now := controller.global_position
-			var hand_before := hand_now - world_delta
-			# Check the whole path so a quick hand movement cannot tunnel through
-			# a thin floor/platform between physics frames.
+		var hand_delta := hand_now - hand_before
+		var hand_distance := hand_delta.length()
+		if hand_distance > 0.0005 and hand_distance <= MAX_HAND_STEP:
 			if _hand_path_touches_world(hand_before, hand_now):
 				var player_before := global_position
-				var push := (-world_delta).limit_length(MAX_PUSH_DISTANCE)
+				var push := (-hand_delta).limit_length(MAX_PUSH_DISTANCE)
 				move_and_collide(push, false, 0.001, false)
 				var actual_push := global_position - player_before
 
 				if delta > 0.0 and actual_push.length() > 0.0005:
-					# Convert a portion of the actual resolved push into momentum.
 					velocity += actual_push / delta * PUSH_VELOCITY_BLEND
-					# Pushing down against the floor creates an upward launch.
 					if actual_push.y > JUMP_PUSH_THRESHOLD:
 						velocity.y = maxf(velocity.y, minf(actual_push.y / delta * 0.22, 2.2))
 
-	_set_hand_history(is_left, hand_local, true)
-
+	# The body may have moved during the push, which also moves the XR origin.
+	# Save the controller's final world position so the next frame starts cleanly.
+	_set_hand_history(is_left, controller.global_position, true)
 
 func _set_hand_history(is_left: bool, local_position: Vector3, valid: bool) -> void:
 	if is_left:
@@ -300,7 +296,7 @@ func _hand_path_touches_world(from_position: Vector3, to_position: Vector3) -> b
 
 func _hand_overlaps_world(hand_position: Vector3) -> bool:
 	hand_query.transform = Transform3D(Basis.IDENTITY, hand_position)
-	return not get_world_3d().direct_space_state.intersect_shape(hand_query, 1).is_empty()
+	return not get_world_3d().direct_space_state.intersect_shape(hand_query, 8).is_empty()
 
 
 # Room-scale walking: keep the capsule under the headset. The body is moved
