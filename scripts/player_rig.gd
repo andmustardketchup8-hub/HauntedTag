@@ -16,7 +16,7 @@ const MAX_VERTICAL_SPEED := 4.5
 const PUSH_VELOCITY_BLEND := 0.24
 const JUMP_PUSH_THRESHOLD := 0.095
 const RESPAWN_HEIGHT := -20.0
-const SPAWN_POSITION := Vector3(0.0, 0.05, 0.0)
+const SPAWN_POSITION := Vector3(0.0, 0.02, 0.0)
 const DESKTOP_MOVE_SPEED := 5.0
 const DESKTOP_MOUSE_SENSITIVITY := 0.0025
 const DESKTOP_LEFT_HAND := Vector3(-0.30, -0.36, -0.42)
@@ -36,6 +36,12 @@ var right_has_previous := false
 var hand_query: PhysicsShapeQueryParameters3D
 var avatar_material: StandardMaterial3D
 var head_visual: MeshInstance3D
+var torso_visual: MeshInstance3D
+var left_arm_visual: MeshInstance3D
+var right_arm_visual: MeshInstance3D
+var left_leg_visual: MeshInstance3D
+var right_leg_visual: MeshInstance3D
+var spawn_initialized := false
 var desktop_mode := false
 var desktop_pitch := 0.0
 
@@ -44,7 +50,7 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	floor_max_angle = deg_to_rad(50.0)
-	floor_snap_length = 0.12
+	floor_snap_length = 0.35
 	floor_stop_on_slope = false
 	floor_block_on_wall = true
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
@@ -84,6 +90,7 @@ func _ready() -> void:
 	head_visual = AVATAR.make_head(avatar_material, AVATAR.LAYER_LOCAL_HEAD)
 	head_visual.position = AVATAR.HEAD_OFFSET
 	head.add_child(head_visual)
+	_build_local_player_model()
 
 	var hand_shape := SphereShape3D.new()
 	hand_shape.radius = HAND_RADIUS
@@ -108,6 +115,69 @@ func _ready() -> void:
 	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
 
 
+# Temporary original HAUNTED TAG player model. This is built from Godot meshes,
+# not the third-party Gilla asset: a visible torso, tracked arms and legs.
+func _build_local_player_model() -> void:
+	var body_material := StandardMaterial3D.new()
+	body_material.albedo_color = Color(0.025, 0.12, 0.95)
+	body_material.roughness = 0.78
+
+	torso_visual = MeshInstance3D.new()
+	torso_visual.name = "PlayerTorso"
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.23
+	torso_mesh.height = 0.82
+	torso_visual.mesh = torso_mesh
+	torso_visual.material_override = body_material
+	torso_visual.position = Vector3(0.0, 0.88, 0.0)
+	add_child(torso_visual)
+
+	left_leg_visual = _make_model_limb("LeftLeg", body_material, 0.115, 0.66)
+	right_leg_visual = _make_model_limb("RightLeg", body_material, 0.115, 0.66)
+	left_leg_visual.position = Vector3(-0.14, 0.30, 0.0)
+	right_leg_visual.position = Vector3(0.14, 0.30, 0.0)
+
+	left_arm_visual = _make_model_limb("LeftArm", body_material, 0.095, 0.75)
+	right_arm_visual = _make_model_limb("RightArm", body_material, 0.095, 0.75)
+
+
+func _make_model_limb(limb_name: String, material: StandardMaterial3D, radius: float, height: float) -> MeshInstance3D:
+	var limb := MeshInstance3D.new()
+	limb.name = limb_name
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	limb.mesh = mesh
+	limb.material_override = material
+	add_child(limb)
+	return limb
+
+
+func _update_local_player_model() -> void:
+	if not is_instance_valid(torso_visual):
+		return
+	var left_shoulder := global_position + global_basis * Vector3(-0.22, 1.18, 0.0)
+	var right_shoulder := global_position + global_basis * Vector3(0.22, 1.18, 0.0)
+	var left_target := left_controller.global_position if is_instance_valid(left_controller) and left_controller.get_has_tracking_data() else left_shoulder + global_basis * Vector3(-0.40, -0.35, -0.15)
+	var right_target := right_controller.global_position if is_instance_valid(right_controller) and right_controller.get_has_tracking_data() else right_shoulder + global_basis * Vector3(0.40, -0.35, -0.15)
+	_position_model_limb(left_arm_visual, left_shoulder, left_target)
+
+
+	_position_model_limb(right_arm_visual, right_shoulder, right_target)
+
+
+func _position_model_limb(limb: MeshInstance3D, from_point: Vector3, to_point: Vector3) -> void:
+	if not is_instance_valid(limb):
+		return
+	var offset := to_point - from_point
+	var length := offset.length()
+	limb.global_position = (from_point + to_point) * 0.5
+	if length > 0.01:
+		limb.global_basis = Basis(Quaternion(Vector3.UP, offset.normalized()))
+	var capsule := limb.mesh as CapsuleMesh
+	capsule.height = maxf(0.20, length + 0.18)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not desktop_mode:
 		return
@@ -123,6 +193,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	_update_local_player_model()
 	if desktop_mode:
 		# No controllers on a flat-screen build: hold both hands in front of
 		# the camera so other players and the mirror still see two hands.
@@ -133,6 +204,15 @@ func _process(_delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if global_position.y < RESPAWN_HEIGHT:
 		respawn()
+		return
+	if not spawn_initialized:
+		# Snap the capsule onto the floor on the very first physics tick. This
+		# prevents the player appearing suspended before grounded locomotion starts.
+		velocity = Vector3(0.0, -0.5, 0.0)
+		move_and_slide()
+		if is_on_floor():
+			velocity = Vector3.ZERO
+			spawn_initialized = true
 		return
 	if desktop_mode:
 		_desktop_move(delta)
@@ -167,6 +247,7 @@ func respawn() -> void:
 	xr_origin.position = Vector3.ZERO
 	left_has_previous = false
 	right_has_previous = false
+	spawn_initialized = false
 
 
 func _desktop_move(delta: float) -> void:
