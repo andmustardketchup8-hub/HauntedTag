@@ -115,30 +115,68 @@ func _ready() -> void:
 	print("HAUNTED TAG: Quest OpenXR hand-push locomotion ready.")
 
 
-# Temporary original HAUNTED TAG player model. This is built from Godot meshes,
-# not the third-party Gilla asset: a visible torso, tracked arms and legs.
+# Original stylized gorilla-inspired HAUNTED TAG avatar. This uses native
+# Godot meshes and deliberately has its own proportions, face and silhouette;
+# it does not copy or reuse the restricted third-party Gilla model.
 func _build_local_player_model() -> void:
 	var body_material := StandardMaterial3D.new()
-	body_material.albedo_color = Color(0.025, 0.12, 0.95)
-	body_material.roughness = 0.78
+	body_material.albedo_color = Color(0.055, 0.22, 0.78)
+	body_material.roughness = 0.88
 
+	var chest_material := StandardMaterial3D.new()
+	chest_material.albedo_color = Color(0.12, 0.34, 0.88)
+	chest_material.roughness = 0.9
+
+	# Broad, rounded upper body instead of the thin capsule silhouette.
 	torso_visual = MeshInstance3D.new()
 	torso_visual.name = "PlayerTorso"
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.23
-	torso_mesh.height = 0.82
+	var torso_mesh := SphereMesh.new()
+	torso_mesh.radius = 0.5
+	torso_mesh.height = 1.0
+	torso_mesh.radial_segments = 24
+	torso_mesh.rings = 12
 	torso_visual.mesh = torso_mesh
+	torso_visual.scale = Vector3(0.78, 1.08, 0.62)
 	torso_visual.material_override = body_material
-	torso_visual.position = Vector3(0.0, 0.88, 0.0)
+	torso_visual.position = Vector3(0.0, 0.91, 0.0)
 	add_child(torso_visual)
 
-	left_leg_visual = _make_model_limb("LeftLeg", body_material, 0.115, 0.66)
-	right_leg_visual = _make_model_limb("RightLeg", body_material, 0.115, 0.66)
-	left_leg_visual.position = Vector3(-0.14, 0.30, 0.0)
-	right_leg_visual.position = Vector3(0.14, 0.30, 0.0)
+	# Raised chest plate gives the torso a clear front and a more characterful
+	# silhouette without relying on textures or external assets.
+	var chest := MeshInstance3D.new()
+	chest.name = "ChestPlate"
+	var chest_mesh := SphereMesh.new()
+	chest_mesh.radius = 0.36
+	chest_mesh.height = 0.72
+	chest_mesh.radial_segments = 20
+	chest_mesh.rings = 10
+	chest.mesh = chest_mesh
+	chest.scale = Vector3(1.12, 0.88, 0.28)
+	chest.material_override = chest_material
+	chest.position = Vector3(0.0, 1.02, -0.285)
+	add_child(chest)
 
-	left_arm_visual = _make_model_limb("LeftArm", body_material, 0.095, 0.75)
-	right_arm_visual = _make_model_limb("RightArm", body_material, 0.095, 0.75)
+	# Thick shoulder caps soften the join between the chest and long arms.
+	for side in [-1.0, 1.0]:
+		var shoulder := MeshInstance3D.new()
+		shoulder.name = "Shoulder"
+		var shoulder_mesh := SphereMesh.new()
+		shoulder_mesh.radius = 0.22
+		shoulder_mesh.height = 0.44
+		shoulder.mesh = shoulder_mesh
+		shoulder.material_override = body_material
+		shoulder.position = Vector3(side * 0.34, 1.22, 0.0)
+		add_child(shoulder)
+
+	# Short, sturdy legs keep the body proportions compact.
+	left_leg_visual = _make_model_limb("LeftLeg", body_material, 0.145, 0.58)
+	right_leg_visual = _make_model_limb("RightLeg", body_material, 0.145, 0.58)
+	left_leg_visual.position = Vector3(-0.17, 0.29, 0.015)
+	right_leg_visual.position = Vector3(0.17, 0.29, 0.015)
+
+	# Long, thick arms follow the real controller positions each frame.
+	left_arm_visual = _make_model_limb("LeftArm", body_material, 0.145, 0.82)
+	right_arm_visual = _make_model_limb("RightArm", body_material, 0.145, 0.82)
 
 
 func _make_model_limb(limb_name: String, material: StandardMaterial3D, radius: float, height: float) -> MeshInstance3D:
@@ -147,6 +185,8 @@ func _make_model_limb(limb_name: String, material: StandardMaterial3D, radius: f
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
+	mesh.radial_segments = 16
+	mesh.rings = 8
 	limb.mesh = mesh
 	limb.material_override = material
 	add_child(limb)
@@ -156,13 +196,11 @@ func _make_model_limb(limb_name: String, material: StandardMaterial3D, radius: f
 func _update_local_player_model() -> void:
 	if not is_instance_valid(torso_visual):
 		return
-	var left_shoulder := global_position + global_basis * Vector3(-0.22, 1.18, 0.0)
-	var right_shoulder := global_position + global_basis * Vector3(0.22, 1.18, 0.0)
-	var left_target := left_controller.global_position if is_instance_valid(left_controller) and left_controller.get_has_tracking_data() else left_shoulder + global_basis * Vector3(-0.40, -0.35, -0.15)
-	var right_target := right_controller.global_position if is_instance_valid(right_controller) and right_controller.get_has_tracking_data() else right_shoulder + global_basis * Vector3(0.40, -0.35, -0.15)
+	var left_shoulder := global_position + global_basis * Vector3(-0.36, 1.22, 0.0)
+	var right_shoulder := global_position + global_basis * Vector3(0.36, 1.22, 0.0)
+	var left_target := left_controller.global_position if is_instance_valid(left_controller) and left_controller.get_has_tracking_data() else left_shoulder + global_basis * Vector3(-0.48, -0.32, -0.12)
+	var right_target := right_controller.global_position if is_instance_valid(right_controller) and right_controller.get_has_tracking_data() else right_shoulder + global_basis * Vector3(0.48, -0.32, -0.12)
 	_position_model_limb(left_arm_visual, left_shoulder, left_target)
-
-
 	_position_model_limb(right_arm_visual, right_shoulder, right_target)
 
 
@@ -175,7 +213,7 @@ func _position_model_limb(limb: MeshInstance3D, from_point: Vector3, to_point: V
 	if length > 0.01:
 		limb.global_basis = Basis(Quaternion(Vector3.UP, offset.normalized()))
 	var capsule := limb.mesh as CapsuleMesh
-	capsule.height = maxf(0.20, length + 0.18)
+	capsule.height = maxf(0.24, length + 0.22)
 
 
 func _unhandled_input(event: InputEvent) -> void:
