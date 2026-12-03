@@ -206,13 +206,14 @@ func _physics_process(delta: float) -> void:
 		respawn()
 		return
 	if not spawn_initialized:
-		# Snap the capsule onto the floor on the very first physics tick. This
-		# prevents the player appearing suspended before grounded locomotion starts.
+		# Give the capsule one immediate downward floor-snap attempt at spawn.
+		# Mark initialization complete even if the floor is not yet in range,
+		# so normal gravity and hand locomotion begin on the very next tick.
 		velocity = Vector3(0.0, -0.5, 0.0)
 		move_and_slide()
 		if is_on_floor():
 			velocity = Vector3.ZERO
-			spawn_initialized = true
+		spawn_initialized = true
 		return
 	if desktop_mode:
 		_desktop_move(delta)
