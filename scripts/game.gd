@@ -145,9 +145,9 @@ func _spawn_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "PlayerRig"
 	player.set_script(PLAYER_SCRIPT)
+	player.position = Vector3(0.0, 0.02, 0.0)
 	add_child(player)
 	player.add_to_group("player")
-	player.global_position = Vector3.ZERO
 
 
 func _on_remote_player_joined(player_id: String, player_name: String) -> void:
